@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/diblaze/solo/compare/solo--v2.9.1...solo--v2.10.0) (2026-11-29)
+
+
+### Features
+
+* **pr-ready:** add a small-fix lane for one-commit fixes ([b66513a](https://github.com/diblaze/solo/commit/b66513a371e3b9c1eb81f66ccbc078a0b5c9840a))
+
 ## [2.9.1](https://github.com/diblaze/solo/compare/solo--v2.9.0...solo--v2.9.1) (2026-11-20)
 
 
