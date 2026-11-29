@@ -14,6 +14,14 @@ Branch state at load:
 
 Base = `$ARGUMENTS` or `main`. A `fatal:` line above means the session is not in a work tree: move into the branch's worktree first. Must be on a non-`main` branch with commits ahead of base.
 
+## 0. Small-fix lane
+Take this lane when all of these hold: one commit ahead of base, no `openspec/changes/<slug>/` on the branch, and `git diff --shortstat <base>...HEAD` under about 30 changed lines. Then:
+- Slop: read the diff yourself and fix what you find. Do not invoke `/solo:slop` or `/solo:review`, and do not dispatch a reviewer agent.
+- Check: run only the tests that cover the changed files, plus lint. Do not run suites CI already runs (full e2e, pixel snapshots) unless CI is the thing being fixed.
+- Fold: `git commit --amend --no-edit`. Skip section 4 and say "no change folder" in the PR body.
+- Open and merge as in sections 5 and 6. CI is the gate: wait for its checks to pass before the merge.
+Any condition fails → leave the lane and run sections 1 to 6.
+
 ## 1. Slop pass (own code only)
 Invoke `/solo:slop` — scope = `git diff --name-only <base>...HEAD`. Placeholder branches, bare `test.skip` and `.only` are blockers, not notes.
 
