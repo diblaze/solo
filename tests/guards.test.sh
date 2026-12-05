@@ -190,6 +190,49 @@ has "$s5" 'only on yes'
 has "$s5" 'declined'
 has "$cm" 'Never resolve a thread'
 
+case="Large change planned as a stack"
+planner="$(cat "$P/agents/planner.md")"
+has "$planner" '\(PR n, ~N lines\)'
+has "$planner" 'Estimate above 800 → split into stacked PRs'
+has "$(rg '^5\. ' "$P/skills/plan/SKILL.md")" 'the PR split when group headings carry `\(PR n, ~N lines\)` tags'
+
+case="Next PR branches from the previous"
+ex2="$(step "$ex" 2)" ex11="$(step "$ex" 11)"
+has "$ex2" 'PR n on `<type>/<slug>-<n>` based on PR n-1.s branch'
+has "$ex2" '`<base>` in steps 7–11: the repo.s base branch for PR 1 or an unstacked change, PR n-1.s branch for PR n'
+
+case="Execute builds one PR; its caller runs the gate"
+has "$ex2" 'One invocation builds one PR: the first PR whose groups have unticked boxes'
+has "$ex11" 'Execute never runs `/solo:pr-ready` itself'
+has "$ex11" 'runs `/solo:pr-ready <base>` for PR n, then `/solo:execute <slug>` for PR n\+1'
+! rg -q 'run `/solo:pr-ready' <<<"$ex" || fail "execute runs pr-ready itself"
+has "$(cat "$P/skills/ship/SKILL.md")" 'alternate once per PR, in order: `/solo:execute <slug>`.*then `/solo:pr-ready <base>`'
+
+case="Earlier PR opens without the fold"
+pr4="$(section "$pr" 4 5)" pr5="$(section "$pr" 5 6)"
+has "$pr4" 'An earlier PR skips this section; its body says "part n of m"'
+has "$pr4" 'carries `Refs owner/repo#n`, never `Closes`'
+
+case="Last PR folds the specs"
+has "$pr4" 'run the fold in the last PR only'
+has "$pr5" '`Closes owner/repo#n` so merge closes it \(in a stack, the last PR only\)'
+has "$ex11" '^11\. Last PR of a stack, or no stack: `\$\{CLAUDE_SKILL_DIR\}/\.\./plan/scripts/set-status\.sh <slug> done`'
+has "$ex11" 'no `set-status\.sh`, no fold'
+
+case="Restack after the parent is rewritten"
+for t in "$(rg '^Base = ' "$pr")" "$ex11"; do
+  has "$t" 'rewrite of PR n-1.s branch.*rebase PR n onto it before'
+done
+
+case="Stack merges from PR 1 up"
+has "$(section "$pr" 6)" 'A stack merges from PR 1 up'
+has "$(section "$pr" 6)" 'Never merge a later PR into its parent branch'
+
+case="Oversized PR refused"
+has "$pr5" 'Oversize:'
+has "$pr5" 'More than 800 changed lines ahead of `<base>`.*open-pr\.sh refuses'
+! rg -q 'five slices' <<<"$pr5" || fail "pr-ready still splits by slice count"
+
 skills=("$P"/skills/*/SKILL.md)
 
 case="Script path is exact"

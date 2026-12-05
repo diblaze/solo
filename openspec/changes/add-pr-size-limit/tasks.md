@@ -5,12 +5,12 @@
 - [x] 1.3 Docs: open-pr.sh row and a "For AI agents" line in `skills/pr-ready/scripts/AGENTS.md` (E16), verify: `rg -n 'Oversize' skills/pr-ready/scripts/AGENTS.md` shows it
 
 ## 2. Stacked PRs through plan, execute, pr-ready, ship
-- [ ] 2.1 Add failing cases to `tests/guards.test.sh` (E13) that prove scenario "Large change planned as a stack" (`agents/planner.md` has `(PR n, ~N lines)` and `800`; plan step 5 has `split`), scenario "Next PR branches from the previous" (execute names `<type>/<slug>-<n>`, `based on`, and `/solo:pr-ready` before the next PR), scenario "Earlier PR opens without the fold" (pr-ready section 4 has `part n of m` and `last PR`), scenario "Last PR folds the specs" (pr-ready section 4 and execute step 11 say the fold and `set-status.sh <slug> done` run on the last PR), plus a check that pr-ready section 5 has `Oversize:` and `800` and no `five slices`; verify: `bash tests/guards.test.sh` fails on the first new case
-- [ ] 2.2 `agents/planner.md` tasks.md block (E8): estimate size; above 800 lines tag every group heading `(PR n, ~N lines)`, PRs of roughly 500–800, Check group in the last PR; verify: guards case passes
-- [ ] 2.3 `skills/plan/SKILL.md` step 5 gate also shows the PR split (E9); verify: guards case passes
-- [ ] 2.4 `skills/execute/SKILL.md` step 2 branch per PR, steps 10–11 per PR then `/solo:pr-ready`, `set-status.sh <slug> done` on the last PR only (E10, E11); verify: guards case passes
-- [ ] 2.5 `skills/pr-ready/SKILL.md`: section 4 earlier PRs skip the fold, body "part n of m" plus `Refs`; section 5 replaces the slice rule with the 800-line refusal, the `Oversize:` line kept verbatim past `/solo:writer`, under 500 fine (E1, E5, E6); verify: guards cases pass
-- [ ] 2.6 `skills/ship/SKILL.md` runs execute + pr-ready once per PR of a stack (E12); `README.md` open-pr row and rule row (E15); verify: `rg -n 'five slices' README.md skills` prints nothing
+- [x] 2.1 Add failing cases to `tests/guards.test.sh` (E13) that prove scenario "Large change planned as a stack" (`agents/planner.md` has `(PR n, ~N lines)` and `800`; plan step 5 has `split`), scenario "Next PR branches from the previous" (execute names `<type>/<slug>-<n>`, `based on`, and `/solo:pr-ready` before the next PR), scenario "Earlier PR opens without the fold" (pr-ready section 4 has `part n of m` and `last PR`), scenario "Last PR folds the specs" (pr-ready section 4 and execute step 11 say the fold and `set-status.sh <slug> done` run on the last PR), plus a check that pr-ready section 5 has `Oversize:` and `800` and no `five slices`; verify: `bash tests/guards.test.sh` fails on the first new case
+- [x] 2.2 `agents/planner.md` tasks.md block (E8): estimate size; above 800 lines tag every group heading `(PR n, ~N lines)`, PRs of roughly 500–800, Check group in the last PR; verify: guards case passes
+- [x] 2.3 `skills/plan/SKILL.md` step 5 gate also shows the PR split (E9); verify: guards case passes
+- [x] 2.4 `skills/execute/SKILL.md` step 2 branch per PR, steps 10–11 per PR then `/solo:pr-ready`, `set-status.sh <slug> done` on the last PR only (E10, E11); verify: guards case passes
+- [x] 2.5 `skills/pr-ready/SKILL.md`: section 4 earlier PRs skip the fold, body "part n of m" plus `Refs`; section 5 replaces the slice rule with the 800-line refusal, the `Oversize:` line kept verbatim past `/solo:writer`, under 500 fine (E1, E5, E6); verify: guards cases pass
+- [x] 2.6 `skills/ship/SKILL.md` runs execute + pr-ready once per PR of a stack (E12); `README.md` open-pr row and rule row (E15); verify: `rg -n 'five slices' README.md skills` prints nothing
 
 ## 3. Check
-- [ ] 3.1 `lefthook run pre-push --all-files`
+- [x] 3.1 `lefthook run pre-push --all-files`
