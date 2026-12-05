@@ -86,6 +86,7 @@ only ones whose answer changes specs or tasks
 - [ ] N.1 `<the one runnable command that fails if this is wrong>`
 ```
 One group per feature slice in dependency order — each group becomes one commit. Tests first inside a group. Every scenario is named by exactly one test task; a scenario without a test is a defect in the plan. Each group lands its own tests and docs; the last group is the integration check only.
+Estimate the changed lines (adds + deletes, without `openspec/`, lockfiles, generated and binary files). Estimate above 800 → split into stacked PRs of roughly 500–800 lines each: every group heading ends `(PR n, ~N lines)`, groups of one PR are consecutive, and the Check group carries the last PR's number. 800 or less → no tags, one PR. Put the estimate in proposal.md Impact.
 
 Then run the validate command from the prompt — fix until it exits 0. It checks OpenSpec's rules and that every scenario name appears, in double quotes, in a task.
 
