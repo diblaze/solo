@@ -56,7 +56,7 @@ case_() { # case_ <name> <subject>...: fresh branch off main with one empty comm
 assert_log() { rg -q -- "$1" "$GH_LOG" || fail "log lacks /$1/: $(cat "$GH_LOG")"; }
 refute_log() { ! rg -q -- "$1" "$GH_LOG" || fail "log has /$1/: $(cat "$GH_LOG")"; }
 on_remote() { git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; }
-run() { out="$("$script" "$@" 2>"$tmp/err")"; }
+run() { out="$("$script" "$@" 2>"$tmp/err")" || fail "exit $?: $(cat "$tmp/err")"; }
 fails() { local want="$1"; shift; set +e; "$script" "$@" >/dev/null 2>"$tmp/err"; rc=$?; set -e
   [ "$rc" -eq "$want" ] || fail "exit $rc, want $want: $(cat "$tmp/err")"; }
 labels() { rg -o -- '--label \S+' "$GH_LOG" | wc -l; }
@@ -208,6 +208,138 @@ case_ "Dry run on a new branch" "feat: a"
 run main --title t --body-file "$body" --dry-run
 [[ "$out" == *"pr create"*"--label type:feat --assignee @me"* ]] || fail "stdout: $out"
 refute_log 'pr create'; refute_log 'label create'; ! on_remote || fail "pushed"
+
+# Size limit
+lines() { # lines <n> <path>: write and commit n lines at path
+  mkdir -p "$(dirname "$2")"; seq "$1" >"$2"
+  git add -- "$2" && git commit -q -m "feat: $2"
+}
+case_ "Oversized PR refused" "feat: a"
+lines 801 src/a.txt
+export STUB_LABELS=type:feat
+for d in "" --dry-run; do
+  fails 1 main --title t --body-file "$body" ${d:+"$d"}
+  rg -q '801' "$tmp/err" && rg -q '800' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+  refute_log 'pr '; refute_log 'label create'; ! on_remote || fail "pushed"
+done
+
+case_ "Oversize reason lets it open" "feat: a"
+lines 801 src/a.txt
+export STUB_LABELS=type:feat
+printf 'body\nOversize: one schema migration\n' >"$body"
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Oversize line without a reason refused" "feat: a"
+lines 801 src/a.txt
+export STUB_LABELS=type:feat
+for o in 'Oversize:' 'Oversize:   '; do
+  printf 'body\n%s\n' "$o" >"$body"
+  fails 1 main --title t --body-file "$body"
+  rg -q '801' "$tmp/err" && rg -q '800' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+  refute_log 'pr '; ! on_remote || fail "pushed"
+done
+
+case_ "PR at the limit opens" "feat: a"
+lines 800 src/a.txt
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Generated and plan files not counted" "feat: a"
+lines 100 src/a.txt
+echo 'gen/** linguist-generated' >.gitattributes
+git add .gitattributes && git commit -q -m "chore: attributes"
+lines 1000 openspec/changes/x/notes.md
+lines 1000 uv.lock
+lines 1000 gen/out.txt
+{ printf '\0'; seq 1000; } >blob.bin
+git add blob.bin && git commit -q -m "feat: blob"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'; [ ! -s "$tmp/err" ] || fail "stderr: $(cat "$tmp/err")"
+
+case_ "Generated and lock files under a quoted path not counted" "feat: a"
+echo '*.gen linguist-generated' >.gitattributes
+git add .gitattributes && git commit -q -m "chore: attributes"
+lines 1000 "dïr x/out.gen"
+lines 1000 "dïr x/yarn.lock"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Renamed generated file not counted" "feat: a"
+echo 'gen/** linguist-generated' >.gitattributes
+git add .gitattributes && git commit -q -m "chore: attributes"
+lines 3000 src/big.txt
+git push -q -u origin HEAD
+parent="$branch" branch="$branch-child"
+git checkout -q -b "$branch"
+mkdir gen && git mv src/big.txt gen/big.txt
+{ seq 1000 | sed 's/^/x/'; seq 1001 3000; } >gen/big.txt
+git add gen && git commit -q -m "feat: generate"
+git diff --numstat -M "origin/$parent...HEAD" | rg -q '=>' || fail "no rename detected"
+export STUB_LABELS=type:feat
+run "$parent" --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Nested lockfile not counted" "feat: a"
+lines 1000 sub/pkg/yarn.lock
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Lockfile look-alikes counted" "feat: a"
+lines 401 my-yarn.lock
+lines 400 docs/yarn.lock.md
+export STUB_LABELS=type:feat
+fails 1 main --title t --body-file "$body"
+rg -q '801' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+
+case_ "Untracked attributes do not exempt" "feat: a"
+lines 801 src/a.txt
+echo '* linguist-generated' >.gitattributes
+export STUB_LABELS=type:feat
+fails 1 main --title t --body-file "$body"
+rg -q '801' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+refute_log 'pr '; ! on_remote || fail "pushed"
+rm .gitattributes
+
+case_ "Stacked PR counted against its parent" "feat: a"
+lines 500 src/a.txt
+git push -q -u origin HEAD
+parent="$branch" branch="$branch-child"
+git checkout -q -b "$branch"
+lines 500 src/b.txt
+export STUB_LABELS=type:feat
+run "$parent" --title t --body-file "$body"
+assert_log "pr create --base $parent "
+
+case_ "Rewritten parent refused" "feat: a"
+lines 500 src/a.txt
+git push -q -u origin HEAD
+parent="$branch" branch="$branch-child"
+git checkout -q -b "$branch"
+lines 500 src/b.txt
+git checkout -q "$parent"
+seq 2 501 >src/a.txt && git commit -q -a --amend --no-edit && git push -q -f origin HEAD
+git checkout -q "$branch"
+export STUB_LABELS=type:feat
+fails 1 "$parent" --title t --body-file "$body"
+rg -qF "not based on origin/$parent" "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+refute_log 'pr '; ! on_remote || fail "pushed"
+
+case_ "Branch behind its base opens" "feat: a"
+lines 10 src/a.txt
+git push -q -u origin HEAD
+parent="$branch" branch="$branch-child"
+git checkout -q -b "$branch"
+lines 10 src/b.txt
+git checkout -q "$parent" && lines 10 src/c.txt && git push -q origin HEAD
+git checkout -q "$branch"
+export STUB_LABELS=type:feat
+run "$parent" --title t --body-file "$body"
+assert_log "pr create --base $parent "
 
 # merge-pr.sh
 merge="$(dirname "$script")/merge-pr.sh"
