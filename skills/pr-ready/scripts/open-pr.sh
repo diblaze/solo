@@ -2,6 +2,9 @@
 # Usage: open-pr.sh <base> --title <t> --body-file <f> [--dry-run]   (clean tree, on the PR branch)
 # Pushes the branch and opens its PR labelled type:feat|bug|chore (from the commit
 # subjects) and assigned to @me, or updates the branch's open PR. Prints the PR URL.
+# Refuses more than 800 changed lines ahead of base (openspec/, lockfiles, linguist-generated
+# and binary files not counted) unless the body has an `Oversize: <reason>` line; such a branch not
+# based on origin/<base> (a rewritten parent PR) is told to rebase first.
 # --dry-run runs every check and read-only gh call, and prints the writes instead.
 set -euo pipefail
 usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> [--dry-run]" >&2; exit 2; }
@@ -40,6 +43,29 @@ while IFS= read -r proposal; do
   issue="$(issue_of "$proposal")"
   [ -z "$issue" ] || rg -qwF "Closes $issue" "$body" || die "body lacks 'Closes $issue' (from $proposal)"
 done < <(git diff --name-only --diff-filter=A "$ref...HEAD" -- 'openspec/changes/archive/*/proposal.md')
+
+lockfiles='(^|/)(uv\.lock|poetry\.lock|Cargo\.lock|go\.sum|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|composer\.lock|Gemfile\.lock|pubspec\.lock)$'
+paths=() counts=()
+# -z keeps paths unquoted; a rename row has an empty path field, then the old and the new path.
+while IFS=$'\t' read -r -d '' add del path; do
+  [ -n "$path" ] || { IFS= read -r -d '' path && IFS= read -r -d '' path; }
+  [ "$add" != - ] && ! [[ "$path" =~ $lockfiles ]] || continue
+  paths+=("$path") counts+=($((add + del)))
+done < <(git -c core.quotePath=false diff --numstat -z -M "$ref...HEAD" -- . ':(exclude)openspec')
+size=0 i=0
+if [ ${#paths[@]} -gt 0 ]; then
+  # Attributes from the commit, not the work tree: an untracked .gitattributes must not exempt anything.
+  while IFS= read -r -d '' _ && IFS= read -r -d '' _ && IFS= read -r -d '' val; do
+    case "$val" in set | true) ;; *) size=$((size + counts[i])) ;; esac
+    i=$((i + 1))
+  done < <(printf '%s\0' "${paths[@]}" | git check-attr --source HEAD --stdin -z linguist-generated)
+fi
+[ "$i" -eq ${#paths[@]} ] || die "git check-attr failed"
+if [ "$size" -gt 800 ] && ! rg -q '^Oversize:\s*\S' "$body"; then
+  # Only here: a branch merely behind its base still opens, but a rewritten parent inflates the count.
+  git merge-base --is-ancestor "$ref" HEAD || die "branch is not based on $ref; rebase onto it first"
+  die "$size changed lines over the 800 limit; split into stacked PRs or add 'Oversize: <reason>' to the body"
+fi
 
 ensure_label "$kind"
 

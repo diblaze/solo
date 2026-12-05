@@ -27,10 +27,9 @@ E17 lefthook.yml:17-18 — pre-push runs shellcheck and every harness — the fi
 - Refusing PRs under 500 lines — the request says small is fine.
 - Validator check of `(PR n, …)` tags — reopen when a malformed tag reaches execute.
 - A standalone size script for plan/execute — reopen when execute needs to measure mid-stack instead of following the plan's tags.
-- Exact path match on renamed generated files — reopen when a renamed lockfile or generated file trips the limit.
 
 ## Decisions
-- Count = `git diff --numstat -M <ref>...HEAD -- . ':(exclude)openspec'`, adds + deletes per file; skip binary (`-`), lockfile basenames (one fixed `rg` regex: uv.lock, poetry.lock, Cargo.lock, go.sum, package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, composer.lock, Gemfile.lock, pubspec.lock), and paths where `git check-attr linguist-generated` is `set` or `true`. Why: `.gitattributes linguist-generated` is native git and GitHub already collapses those diffs, so no new config format; lockfiles need no repo setup. Lost: an AGENTS.md "generated paths" line (new format to parse, per repo). All of `openspec/` is excluded, not just `changes/`: the fold's `openspec/specs/` diff repeats the delta specs. E2.
+- Count = `git -c core.quotePath=false diff --numstat -z -M <ref>...HEAD -- . ':(exclude)openspec'` (NUL records, so quoted and renamed paths are read exactly; a rename counts under its new path), adds + deletes per file; skip binary (`-`), lockfile basenames (one fixed `rg` regex: uv.lock, poetry.lock, Cargo.lock, go.sum, package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, bun.lockb, composer.lock, Gemfile.lock, pubspec.lock), and paths where `git check-attr linguist-generated` is `set` or `true`. Why: `.gitattributes linguist-generated` is native git and GitHub already collapses those diffs, so no new config format; lockfiles need no repo setup. Lost: an AGENTS.md "generated paths" line (new format to parse, per repo). All of `openspec/` is excluded, not just `changes/`: the fold's `openspec/specs/` diff repeats the delta specs. E2. Attributes are read from the commit (`git check-attr --source HEAD`, git 2.40+), so an untracked `.gitattributes` cannot exempt files. When the count is over the limit and the branch is not based on its base, the refusal says to rebase first, because a rewritten parent PR would otherwise read as an oversized PR.
 - Refuse, not warn. The slice rule was advisory and never fired (E1); a warning in a dry run gets read past. Escape hatch is an `Oversize: <reason>` line in the body, not a flag: the reason lands where reviewers read it, and no new option is needed. Refusal sits before `ensure_label`, so dry run refuses too. E3, E4.
 - Plan notation: only when the estimate exceeds 800, every group heading ends `(PR n, ~N lines)`; the Check group carries the last PR's number. No tag = one PR. E8.
 - Execute: PR 1 on `<type>/<slug>`, PR n on `<type>/<slug>-<n>` based on PR n-1's branch (a new worktree where the repo keeps one per branch). After PR n's groups are committed and checked, `/solo:pr-ready <base>` runs on it before PR n+1 starts, so review fixes land before the next branch forks. E10.
@@ -41,7 +40,7 @@ E17 lefthook.yml:17-18 — pre-push runs shellcheck and every harness — the fi
 ## Risks / Trade-offs
 - Planner estimates can be wrong; open-pr.sh is the backstop, and an over-estimate costs only a smaller PR.
 - `/solo:writer` could reword the `Oversize:` line; pr-ready text says that line passes unchanged.
-- A renamed generated file shows as `a => b` in numstat and is counted (ponytail ceiling in the script).
+- A PR under the limit, or with an `Oversize:` line, is not checked for being based on its base, so a rewritten parent PR stays invisible to the script there; the restack step in the skills covers it.
 
 ## Open Questions
 None.

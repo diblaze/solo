@@ -28,6 +28,11 @@ The system SHALL refuse to open or update the pull request, before any push or f
 - **WHEN** the pull request is opened without an `Oversize:` line
 - **THEN** the PR is created
 
+#### Scenario: Rewritten parent refused
+- **GIVEN** a stacked branch over the limit whose parent branch was rewritten after the fork
+- **WHEN** the pull request is opened against the parent
+- **THEN** it is refused with a message to rebase onto the base first, and nothing is pushed
+
 #### Scenario: Stacked PR counted against its parent
 - **GIVEN** branch `b` with 500 changed lines on top of branch `a` with 500 changed lines, `a` on the remote
 - **WHEN** the pull request for `b` is opened with base `a`
