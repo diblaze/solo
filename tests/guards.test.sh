@@ -506,6 +506,13 @@ has "$rev3" 'a symlink counts one line'
 case="Small diff keeps the reviewer's default"
 has "$rev3" '400 or fewer.*default effort'
 
+case="Fable approved but not installed"
+plan3="$(rg '^3\. ' "$P/skills/plan/SKILL.md")"
+has "$plan3" '`solo/planner-fable`'
+has "$plan3" 'not installed.*gate summary'
+for a in implementer-hard implementer-opus implementer-fable; do has "$ex4" "\`solo/$a\`"; done
+has "$ex4" 'not installed.*say so and use the usual agent'
+
 case="Version has one source"
 # versions <plugin.json> <manifest>: fails naming both when the plugin version is not the release manifest's.
 versions() {
