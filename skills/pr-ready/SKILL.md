@@ -26,10 +26,10 @@ Any condition fails → leave the lane and run sections 1 to 6.
 Invoke `/solo:slop` — scope = `git diff --name-only <base>...HEAD`. Placeholder branches, bare `test.skip` and `.only` are blockers, not notes.
 
 ## 2. Review pass
-Invoke `/solo:review <base>`. Fix all CRIT/WARN/CUT. No `ponytail:` marker survives: implement the upgrade or delete the marker because the ceiling does not apply.
+Invoke `/solo:review <base>`. Fix all CRIT/WARN/CUT. No `ponytail:` marker survives: implement the upgrade or delete the marker because the ceiling does not apply. open-pr.sh refuses a branch that adds one after a comment token.
 
 ## 3. Fold, don't stack — atomic, logically grouped
-No "cleanup"/"address review" commits. Amend the commit that introduced the code: `git commit --fixup <sha>` then `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>` (interactive editor is stubbed, so this squashes non-interactively). Then verify: `git log --oneline <base>..HEAD` shows no `fixup!` lines.
+No "cleanup"/"address review" commits. Amend the commit that introduced the code: `git commit --fixup <sha>` then `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>` (interactive editor is stubbed, so this squashes non-interactively). Then verify: `git log --oneline <base>..HEAD` shows no `fixup!` lines; open-pr.sh refuses a `fixup!`, `squash!` or `amend!` commit.
 Every commit must be one logical change (see `/solo:execute` step 10). A commit that bundles several slices (a whole multi-part feature, unrelated changes), or a history split by layer instead of by slice, is regrouped before the PR opens: `git reset --soft <base>` and re-commit one feature slice per commit in dependency order, then check the final tree equals the old one (`git rev-parse HEAD^{tree}`) and that each commit passes lint + the check on its own: `${CLAUDE_SKILL_DIR}/../plan/scripts/verify-commits.sh <base> -- bash -c '<install deps> && <check>'` (one argv after `--`, see `/solo:execute` step 10). A branch whose single commit really is one logical change → `git commit --amend --no-edit` for fixes.
 
 ## 4. Fold the specs

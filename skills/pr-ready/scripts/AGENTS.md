@@ -8,7 +8,7 @@ The scripts `/solo:pr-ready` runs to finish a branch: fold the change's delta sp
 | File | Purpose |
 | --- | --- |
 | fold.sh | Archives the change and commits `docs(spec): fold <slug>`; refuses unticked tasks, a Status other than done, tracked changes, or untracked files under `openspec/` (other untracked files are ignored) |
-| open-pr.sh | Pushes and opens the PR labelled by commit type and assigned to `@me`; refuses tracked changes, ignores untracked files, refuses more than 800 changed lines without an `Oversize: <reason>` body line (an over-limit branch not based on its base is told to rebase); `--dry-run` prints the writes |
+| open-pr.sh | Pushes and opens the PR labelled by commit type and assigned to `@me`; refuses tracked changes, ignores untracked files, refuses more than 800 changed lines without an `Oversize: <reason>` body line (an over-limit branch not based on its base is told to rebase), an unsquashed `fixup!`, `squash!` or `amend!` commit, and an added `ponytail:` marker after a comment token outside inline code spans and Markdown heading hashes; `--dry-run` prints the writes |
 | merge-pr.sh | Rebase-merges a PR with branch delete: squash off first, stacked children retargeted, local base fast-forwarded; `--dry-run` prints the writes |
 | open-pr.test.sh | Offline test of `open-pr.sh` and `merge-pr.sh` with a local bare origin and a stub `gh` |
 

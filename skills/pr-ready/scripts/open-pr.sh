@@ -4,7 +4,9 @@
 # subjects) and assigned to @me, or updates the branch's open PR. Prints the PR URL.
 # Refuses more than 800 changed lines ahead of base (openspec/, lockfiles, linguist-generated
 # and binary files not counted) unless the body has an `Oversize: <reason>` line; such a branch not
-# based on origin/<base> (a rewritten parent PR) is told to rebase first.
+# based on origin/<base> (a rewritten parent PR) is told to rebase first. Refuses a fixup!, squash! or
+# amend! commit, and an added line outside openspec/ that holds a ponytail marker after a comment token
+# (outside inline code spans and a Markdown file's heading hashes).
 # --dry-run runs every check and read-only gh call, and prints the writes instead.
 set -euo pipefail
 usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> [--dry-run]" >&2; exit 2; }
@@ -33,6 +35,35 @@ ref="origin/$base"
 tracked_clean || die "working tree not clean"
 
 subjects="$(git log --format=%s "$ref..HEAD")"
+fixup="$(rg -m1 '^(fixup|squash|amend)! ' <<<"$subjects" || true)"
+[ -z "$fixup" ] || die "unsquashed commit '$fixup'; autosquash onto $ref first"
+# A ceiling marker right after a comment token, also one directly after code. Inline code spans (a run
+# of backticks to the next run of the same length) are masked first, and so is a Markdown file's heading
+# hashes, so a marker quoted or titled in Markdown passes.
+marked="$(git -c core.quotePath=false diff -U0 --inter-hunk-context=0 --no-prefix --no-color --no-ext-diff --no-textconv "$ref...HEAD" -- . ':(exclude)openspec' \
+  | added_lines | awk '
+    function unspan(t,   out, run, k, rest, s, off, p) {
+      out = ""
+      while (match(t, /`+/)) {
+        run = substr(t, RSTART, RLENGTH); k = RLENGTH
+        out = out substr(t, 1, RSTART - 1); rest = substr(t, RSTART + k)
+        s = rest; off = 0; p = 0
+        while (match(s, /`+/)) {
+          if (RLENGTH == k) { p = off + RSTART; break }
+          off += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
+        }
+        if (p) t = substr(rest, p + k)
+        else { out = out run; t = rest }
+      }
+      return out t
+    }
+    match($0, /:[0-9]+: /) {
+      path = substr($0, 1, RSTART - 1); head = substr($0, 1, RSTART + RLENGTH - 1); t = substr($0, RSTART + RLENGTH)
+      if (path ~ /\.(md|mdx|markdown)$/) sub(/^ ? ? ?#+([ \t]|$)/, "", t)
+      print head unspan(t)
+    }' \
+  | { rg -o -r '$1' '^(.*?):[0-9]+: .*(?:#|//|--|/\*|<!--)\s*ponytai[l]:' || true; })"
+[ -z "$marked" ] || die "${marked%%$'\n'*} adds a ceiling marker; implement the upgrade or delete the marker"
 if rg -q '^feat(\([^)]*\))?!?:' <<<"$subjects"; then kind=feat
 elif rg -q '^fix(\([^)]*\))?!?:' <<<"$subjects"; then kind=bug
 else kind=chore; fi

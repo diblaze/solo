@@ -209,6 +209,70 @@ run main --title t --body-file "$body" --dry-run
 [[ "$out" == *"pr create"*"--label type:feat --assignee @me"* ]] || fail "stdout: $out"
 refute_log 'pr create'; refute_log 'label create'; ! on_remote || fail "pushed"
 
+# Fixups and markers; the marker is split so this file carries none.
+marker="ponytail"":"
+for p in fixup squash amend; do
+  case_ "Fixup commit refused ($p)" "feat(a): b" "$p! feat(a): b"
+  for d in "" --dry-run; do
+    fails 1 main --title t --body-file "$body" $d
+    rg -qF "$p! feat(a): b" "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+    [ ! -s "$GH_LOG" ] || fail "gh called"; ! on_remote || fail "pushed"
+  done
+done
+
+case_ "Ponytail marker refused" "feat: a"
+mkdir -p src && echo "x = 1  # $marker one pass, page when slow" >src/a.py
+git add src && git commit -q -m "feat: a.py"
+for d in "" --dry-run; do
+  fails 1 main --title t --body-file "$body" $d
+  rg -qF 'src/a.py' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+  [ ! -s "$GH_LOG" ] || fail "gh called"; ! on_remote || fail "pushed"
+done
+
+case_ "Marker mentioned in prose opens" "feat: a"
+echo "Deliberate ceilings get a \`# $marker <ceiling>\` comment." >doc.md
+git add doc.md && git commit -q -m "docs: doc.md"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+for line in "x();//$marker one pass" "x=1#$marker one pass"; do
+  case_ "Marker right after code refused (${line:0:4})" "feat: a"
+  mkdir -p src && echo "$line" >src/a.js
+  git add src && git commit -q -m "feat: a.js"
+  fails 1 main --title t --body-file "$body" --dry-run
+  rg -qF 'src/a.js' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+done
+
+case_ "Marker inside a code span opens" "feat: a"
+echo "Write \`x = 1  # $marker <ceiling>\` or \`y();//$marker z\` for a ceiling." >doc.md
+git add doc.md && git commit -q -m "docs: doc.md"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Marker inside a double-backtick span opens" "feat: a"
+echo "Write \`\`x = 1  # $marker a\`b\`\` or \`\` y(); // $marker z \`\` for a ceiling." >doc.md
+git add doc.md && git commit -q -m "docs: doc.md"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+case_ "Markdown heading naming the marker opens" "feat: a"
+printf '## %s markers\n\n### %s ceilings\n' "$marker" "$marker" >doc.md
+git add doc.md && git commit -q -m "docs: doc.md"
+export STUB_LABELS=type:feat
+run main --title t --body-file "$body"
+assert_log 'pr create'
+
+for line in "x = 1  \`\`a\`\` # $marker one pass" "## $marker one pass"; do
+  case_ "Marker after a span or as a shell comment refused (${line:0:4})" "feat: a"
+  mkdir -p src && echo "$line" >src/a.sh
+  git add src && git commit -q -m "feat: a.sh"
+  fails 1 main --title t --body-file "$body" --dry-run
+  rg -qF 'src/a.sh' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+done
+
 # Size limit
 lines() { # lines <n> <path>: write and commit n lines at path
   mkdir -p "$(dirname "$2")"; seq "$1" >"$2"
