@@ -60,4 +60,10 @@ run 1
 rg -qF 'share no history' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
 [ ! -s "$tmp/out" ] || fail "stdout: $(cat "$tmp/out")"
 
+newrepo "Shell without the array builtins refused" "REVIEW.md=root rules"
+rc=0; bash -c 'enable -n mapfile; . "$0"' "$RULES" >"$tmp/out" 2>"$tmp/err" || rc=$?
+[ "$rc" -eq 127 ] || fail "exit $rc, want 127 (stderr: $(cat "$tmp/err"))"
+rg -qF '4.4' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+[ ! -s "$tmp/out" ] || fail "stdout: $(cat "$tmp/out")"
+
 echo "review-md.test.sh: ok"

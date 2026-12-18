@@ -119,4 +119,11 @@ for drop in rg git; do
   [ "$rc" -ne 2 ] || fail "a guard without $drop blocked the command"
 done
 
+case="Commit guard on an old shell"
+rc=0
+# shellcheck disable=SC2016
+bash -c 'enable -n mapfile; . "$0"' "$G" <<<"$ev" >"$tmp/out" 2>"$tmp/err" || rc=$?
+[ "$rc" -eq 127 ] || fail "exit $rc, want 127 (stderr: $(cat "$tmp/err"))"
+rg -qF 4.4 "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+
 echo "commit-guard.test.sh: ok"

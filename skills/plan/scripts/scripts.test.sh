@@ -356,6 +356,15 @@ for s in "$S/new-change.sh v" "$S/validate-change.sh v" "$S/set-status.sh v draf
   rg -q ripgrep "$tmp/err" || fail "$s: stderr lacks ripgrep: $(cat "$tmp/err")"
 done
 
+# Change script on an old shell refused
+newrepo "Change script on an old shell refused"
+mk v draft 'Issue: none' tasks
+for s in "$S/new-change.sh v" "$S/validate-change.sh v" "$S/set-status.sh v draft" "$FOLD v" "$S/openspec.sh --version" "$S/read-issue.sh 1" "$S/create-issue.sh v"; do
+  # shellcheck disable=SC2086,SC2016
+  fails 127 bash -c 'enable -n mapfile; . "$0" "$@"' $s
+  rg -qF 4.4 "$tmp/err" || fail "$s: stderr lacks 4.4: $(cat "$tmp/err")"
+done
+
 # Matching global CLI used
 newrepo "Matching global CLI used"
 mk v draft 'Issue: none' tasks

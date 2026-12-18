@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Sourced by every change script: needs rg, works from the git root, validates input.
+# Sourced by every change script: needs rg and Bash 4.4, works from the git root, validates input.
 command -v rg >/dev/null 2>&1 || { echo "${0##*/}: ripgrep (rg) is required" >&2; exit 127; }
+( mapfile -d '' -t _p </dev/null && declare -A _a ) 2>/dev/null || { echo "${0##*/}: needs Bash 4.4 or newer (mapfile -d, declare -A), this is ${BASH_VERSION}" >&2; exit 127; }
 # An inherited GIT_DIR (git rebase --exec in a worktree) makes --show-toplevel return the cwd.
 [ -n "${GIT_WORK_TREE:-}" ] || unset GIT_DIR
 root="$(git rev-parse --show-toplevel)"
