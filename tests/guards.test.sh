@@ -196,6 +196,46 @@ has "$planner" '\(PR n, ~N lines\)'
 has "$planner" 'Estimate above 800 → split into stacked PRs'
 has "$(rg '^5\. ' "$P/skills/plan/SKILL.md")" 'the PR split when group headings carry `\(PR n, ~N lines\)` tags'
 
+plan="$(cat "$P/skills/plan/SKILL.md")" ship="$(cat "$P/skills/ship/SKILL.md")"
+p3="$(step "$plan" 3)" p5="$(step "$plan" 5)"
+
+case="Summary shown in the approval dialog"
+has "$p5" 'AskUserQuestion'
+has "$p5" 'preview'
+has "$p5" 'one-line question'
+has "$p5" 'fenced block'
+has "$(step "$ship" 2)" 'plan step 5'
+
+case="Windows path shown under WSL"
+has "$p5" 'WSL_DISTRO_NAME'
+has "$p5" '\\\\wsl\$'
+
+case="Preview rejected"
+has "$p5" 'rejected.*summary in chat'
+has "$p5" 'approve option.s `description`'
+
+case="Revise amends and asks again"
+has "$p5" 'Revise → amend the change.*validate-change\.sh <slug>.*ask again'
+has "$(step "$ship" 2)" 'Revise and Drop happen at that gate'
+
+case="Ship continues on plan's approval"
+has "$(step "$ship" 3)" 'without asking again'
+! rg -q 'AskUserQuestion' <<<"$(step "$ship" 3)$(step "$ship" 4)" || fail "ship asks for approval after plan's gate"
+! rg -qF 'create-issue.sh' <<<"$ship" || fail "ship reruns create-issue.sh after plan's gate"
+
+case="Opus session plans inline"
+! rg -qF 'Do not plan inline' <<<"$plan" || fail "plan still forbids inline planning"
+has "$p3" 'on Opus'
+has "$p3" 'inline.*agents/planner\.md'
+
+case="Small change planned inline"
+has "$p3" 'three files or fewer'
+
+case="Fable or big surface dispatched"
+has "$p3" 'Dispatch `solo:planner`'
+has "$p3" 'model: "fable"'
+has "$p3" 'needs `solo:explorer`'
+
 case="Next PR branches from the previous"
 ex2="$(step "$ex" 2)" ex11="$(step "$ex" 11)"
 has "$ex2" 'PR n on `<type>/<slug>-<n>` based on PR n-1.s branch'

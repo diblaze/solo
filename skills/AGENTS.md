@@ -16,7 +16,7 @@ One folder per `/solo:*` skill. Each holds a `SKILL.md` (frontmatter `name` and 
 | issues/ | GitHub issue and milestone upkeep through `scripts/issue.sh` |
 | investigate/ | Evidence-first root-cause hunt; emits a fix plan |
 | map/ | Per-directory AGENTS.md map, checked by `scripts/check-map.sh` |
-| plan/ | Gate 1: dispatch the planner; holds the shared change scripts |
+| plan/ | Gate 1: write the plan in the session or through the planner; holds the shared change scripts |
 | pr-ready/ | Pre-PR gate: slop, review, fold specs, open the PR |
 | refactor/ | Behavior-preserving restructuring |
 | research/ | Sourced answer to an open question, ending on a recommendation |

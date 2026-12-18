@@ -14,7 +14,7 @@ You decide at **Approve?**, before the push and at merge. Everything between tho
 
 ```mermaid
 flowchart LR
-  req["Request or #issue<br/>bugs go through /solo:investigate first"] --> plan["/solo:plan<br/>planner writes the OpenSpec change, stops"]
+  req["Request or #issue<br/>bugs go through /solo:investigate first"] --> plan["/solo:plan<br/>writes the OpenSpec change, stops"]
   plan --> ok{"Approve?"}
   ok -- revise --> plan
   ok -- drop --> gone["change folder deleted"]
@@ -23,7 +23,7 @@ flowchart LR
   ready --> merge["Merge, on your yes<br/>rebase-merge, never squash; issue closes"]
 ```
 
-Revise sends one message back to the planner with the defect, and drop deletes the change folder. `/solo:ship` runs the whole chain in one command, still pausing at Approve?.
+The approval question carries the plan summary in its preview. Revise fixes the plan in the session, or sends one message back to the planner with the defect when the planner wrote it, and drop deletes the change folder. `/solo:ship` runs the whole chain in one command, still pausing once, at plan's Approve?.
 
 ## Skill reference
 
@@ -57,7 +57,7 @@ The expensive model thinks once, in a throwaway context, and hands off a file. T
 
 | Agent | Model | Tools | Dispatched by | Job |
 | --- | --- | --- | --- | --- |
-| `solo:planner` | Opus (Fable only on your yes) | Read, Grep, Glob, Bash, Write | `/solo:plan` only | Writes the OpenSpec change: proposal, delta specs, design, tasks. Never edits code or asks you; open questions go in `design.md` |
+| `solo:planner` | Opus (Fable only on your yes) | Read, Grep, Glob, Bash, Write | `/solo:plan` for Fable or a surface that needs the explorer | Writes the OpenSpec change: proposal, delta specs, design, tasks. Never edits code or asks you; open questions go in `design.md` |
 | `solo:explorer` | Haiku | Read, Grep, Glob, Bash | Any skill, when a sweep would flood context | Read-only sweep of a repo or log set. Returns `file:line` citations and a one-paragraph conclusion |
 | `solo:reviewer` | Opus | Read, Grep, Glob, Bash | `/solo:review` (so also execute and pr-ready) | Fresh-eyes review of a diff. Assumes the change is wrong and tries to prove it: bugs, missed callers, over-engineering, slop, leftover `ponytail:` markers |
 | `solo:implementer` | Sonnet (Opus for heavy groups) | Read, Edit, Write, Bash, Grep, Glob | `/solo:execute`, `/solo:tdd`, `/solo:refactor`, `/solo:map` | One bounded unit: a task group, a green step or a refactor move, with named paths and a verification command. Never plans, reviews, commits or ticks tasks |
@@ -81,7 +81,7 @@ openspec/
 
 A change moves through four states. Each step is a script, never hand edits:
 
-1. **draft**: `new-change.sh <slug>` creates the folder (and `openspec/` on a new repo). The planner fills it; `validate-change.sh` must pass: strict OpenSpec validation, `Status:` and a well-formed `Issue:` line, every scenario named by a task.
+1. **draft**: `new-change.sh <slug>` creates the folder (and `openspec/` on a new repo). The session fills it on Opus or for a small change, the planner for Fable or a big surface; `validate-change.sh` must pass: strict OpenSpec validation, `Status:` and a well-formed `Issue:` line, every scenario named by a task.
 2. **approved**: on your yes, `create-issue.sh <slug>` opens the tracking issue (issue type `Bug|Feature|Task` from the slug prefix, its body the proposal's Why and What Changes) unless the proposal names one, then sets `Status: approved` and `Issue: owner/repo#n`. Execute refuses anything else.
 3. **done**: `set-status.sh <slug> done` refuses while `tasks.md` is missing or has an unticked box. The last slice commit carries `Refs owner/repo#n`.
 4. **archived**: `fold.sh <slug>` in pr-ready applies the deltas to `openspec/specs/`, moves the folder to `archive/`, and commits `docs(spec): fold <slug>` with `Closes owner/repo#n`, so the merge closes the issue.
