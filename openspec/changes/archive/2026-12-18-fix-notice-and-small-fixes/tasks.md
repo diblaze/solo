@@ -1,6 +1,6 @@
 # Tasks
 ## 1. Upstream credit
-- [x] 1.1 `NOTICE`: after the humanizer entry add a Han entry (URL, "Copyright 2026 Test Double, Inc.", MIT; derived and reworded: the Evidence and YAGNI sections of `skills/brainstorm/SKILL.md`, the counter-check of `skills/investigate/SKILL.md`) and an oh-my-claudecode entry (URL, "Copyright (c) 2025 Yeachan Heo", MIT; derived: smell classes, pass order and UI-defaults list of `skills/slop/SKILL.md` from its `ai-slop-cleaner`); put all three copyright lines above the one MIT permission text (E1, E3-E7); verify: `rg -c 'Test Double|Yeachan Heo|Siqi Chen' NOTICE` prints 3 or more
+- [x] 1.1 `NOTICE`: after the humanizer entry add a Han entry (URL, the copyright line of its LICENSE, MIT; derived and reworded: the Evidence and YAGNI sections of `skills/brainstorm/SKILL.md`, the counter-check of `skills/investigate/SKILL.md`) and an oh-my-claudecode entry (URL, the copyright line of its LICENSE, MIT; derived: smell classes, pass order and UI-defaults list of `skills/slop/SKILL.md` from its `ai-slop-cleaner`); put all three copyright lines above the one MIT permission text (E1, E3-E7); verify: `rg -c '^Copyright' NOTICE` prints 4 (solo and the three upstreams)
 - [x] 1.2 Header line after the frontmatter, writer form (E2), in `skills/brainstorm/SKILL.md` and `skills/investigate/SKILL.md` (Han) and `skills/slop/SKILL.md` (oh-my-claudecode); verify: ``rg -l 'See `NOTICE` at the repo root' skills | wc -l`` prints 5 and `bash tests/guards.test.sh` passes
 
 ## 2. Plan gate
@@ -28,5 +28,16 @@
 - [x] 6.2 Both refusals in `skills/pr-ready/scripts/open-pr.sh` between `subjects` and `ensure_label` (E22, E24), usage comment updated; verify: `bash skills/pr-ready/scripts/open-pr.test.sh` and shellcheck pass
 - [x] 6.3 Docs: open-pr rows in `README.md` and `skills/pr-ready/scripts/AGENTS.md`, check-map and review-md rows in `README.md`, and pr-ready sections 2 and 3 note that open-pr.sh enforces the marker and fixup rules (E21, E26); verify: `rg -n 'fixup' README.md skills/pr-ready/scripts/AGENTS.md` shows the rows
 
-## 7. Check
-- [x] 7.1 `lefthook run pre-push --all-files`
+## 7. Review fixes
+- [x] 7.1 Cases in `skills/execute/scripts/placeholders.test.sh` proving "Git failure refused", "Protected files not scanned", "Merged hunks numbered right", "Paths with a space or a quote reported as named" and "Renamed file scanned for its changes only"; watch each fail, then fix `placeholders.sh`, `added_lines` in `common.sh` and execute step 8 (E28-E30); verify: the harness and shellcheck pass
+- [x] 7.2 Cases in `skills/pr-ready/scripts/open-pr.test.sh` proving "Marker right after code refused" and "Marker inside a code span opens"; watch both fail, then fix the marker check in `open-pr.sh` and its doc rows; verify: the harness passes
+- [x] 7.3 Cases in `skills/map/scripts/check-map.test.sh` proving "Fenced heading inside the root Map keeps later rows" and "Fenced Parent comment not checked"; watch both fail, then fix `check-map.sh` (E31); verify: the harness passes
+- [x] 7.4 Cases in `skills/execute/scripts/commit-guard.test.sh` for "Change commit on main refused" (quoted path with a space, commit after a heredoc), "Other commands pass" (heredoc body and quoted text holding `git commit`) and "Guard fault lets the command run" (unterminated quote); watch them fail, then the quote-aware split in `commit-guard.sh`, its README row and `jq` in the README Install line (E32); verify: the harness passes, with "Commit on a branch allowed", "Unrelated commit on main allowed", "Planning commit on main allowed" and "Repository opted out" still green
+- [x] 7.5 Case "Stacked PR gets checks" in `tests/guards.test.sh`, then drop the `pull_request` branches filter in `.github/workflows/ci.yml` (E33); verify: the harness passes
+- [x] 7.6 Case "Revise amends and asks again" in `tests/guards.test.sh`, then define revise in plan step 5 and point ship step 3 at it (E34); verify: the harness passes
+- [x] 7.7 Cases in `skills/execute/scripts/commit-guard.test.sh` for "Change commit on main refused" (heredoc in a quoted command substitution with an odd quote, quoted delimiter with a space, words after a substitution), "Subshell directory change stays inside" and "Directory moves followed"; watch them fail, then read substitutions as commands, the delimiter as one word, and save the directory at `(` and restore it at `)` in `commit-guard.sh` (E32); verify: the harness passes, with "Other commands pass" still green
+- [x] 7.8 Case "Ship continues on plan's approval" in `tests/guards.test.sh`; watch it fail, then make plan's gate ship's pause in ship steps 2 to 4 (E34); verify: the harness passes
+- [x] 7.9 Cases "Marker inside a double-backtick span opens", "Markdown heading naming the marker opens" and "Marker after a span or as a shell comment refused" in `skills/pr-ready/scripts/open-pr.test.sh`; watch them fail, then mask spans by equal backtick runs and Markdown heading hashes in `open-pr.sh` (E22); verify: the harness passes
+
+## 8. Check
+- [x] 8.1 `lefthook run pre-push --all-files`

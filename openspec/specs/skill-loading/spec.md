@@ -18,7 +18,7 @@ The system SHALL run a skill's read-only script calls and its load-time reads wi
 
 #### Scenario: Read-only script runs without a prompt
 - **GIVEN** default permission settings
-- **WHEN** a skill validates a change, reads an issue, lists issues or milestones, or checks the directory map, using the command its step names
+- **WHEN** a skill validates a change, reads an issue, lists issues or milestones, checks the directory map, or scans its changes for placeholders, using the command its step names
 - **THEN** the call runs without a permission prompt
 
 #### Scenario: State-changing script still asks
