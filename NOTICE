@@ -7,9 +7,28 @@ This product includes material derived from humanizer
 Derived material: skills/writer/SKILL.md and skills/writer/references/patterns.md,
 adapted from humanizer v3.1.0. Each carries an attribution line in its header.
 
-MIT License
+This product includes material derived from Han
+(https://github.com/testdouble/han), licensed under the MIT License.
+
+Derived material, reworded: the Evidence and YAGNI sections of
+skills/brainstorm/SKILL.md (from Han's evidence and YAGNI rules) and the
+counter-check of skills/investigate/SKILL.md (from Han's adversarial validator).
+Each carries an attribution line in its header.
+
+This product includes material derived from oh-my-claudecode
+(https://github.com/Yeachan-Heo/oh-my-claudecode), licensed under the MIT License.
+
+Derived material, reworded: the smell classes, pass order and UI-defaults list of
+skills/slop/SKILL.md, from its ai-slop-cleaner skill. It carries an attribution
+line in its header.
+
+All three upstreams use the MIT License below, under these copyright lines:
 
 Copyright (c) 2025 Siqi Chen
+Copyright 2026 Test Double, Inc.
+Copyright (c) 2025 Yeachan Heo
+
+MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

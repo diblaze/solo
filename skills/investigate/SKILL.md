@@ -6,6 +6,9 @@ allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/../plan/scripts/read-issue.sh *)
 ---
 
+> Counter-check derived from Test Double's Han (https://github.com/testdouble/han),
+> Copyright 2026 Test Double, Inc., MIT License. See `NOTICE` at the repo root.
+
 # Investigate
 
 Symptom is a claim. Trace it; don't guess.

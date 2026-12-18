@@ -4,6 +4,10 @@ description: Deletion-first cleanup of AI slop in code that works but is bloated
 argument-hint: [files or dir, default = branch diff vs main]
 ---
 
+> Smell classes, pass order and UI defaults derived from oh-my-claudecode's `ai-slop-cleaner`
+> (https://github.com/Yeachan-Heo/oh-my-claudecode), Copyright (c) 2025 Yeachan Heo, MIT License.
+> See `NOTICE` at the repo root.
+
 # Slop
 
 Behavior stays identical. Scope = `$ARGUMENTS`, else `git diff --name-only <base>...HEAD` (empty → working tree diff plus untracked files, `git ls-files --others --exclude-standard`). Never widen the scope on your own; slop seen outside it goes in the report, not the diff.

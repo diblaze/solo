@@ -4,6 +4,9 @@ description: Lays out three to five materially different approaches to a change 
 argument-hint: <problem or decision>
 ---
 
+> Evidence and YAGNI sections derived from Test Double's Han (https://github.com/testdouble/han),
+> Copyright 2026 Test Double, Inc., MIT License. See `NOTICE` at the repo root.
+
 # Brainstorm
 
 Generate options. Do not pick one and elaborate it: that is planning, and it happens after the user chooses.
