@@ -289,6 +289,11 @@ case="Spreading edits stop the refactor"
 has "$rf3" 'drive-by'
 has "$rf3" 'outside the named target.*re-scope'
 
+case="Fourth round asks first"
+cm1="$(step "$cm" 1)"
+for t in 'third' 'AskUserQuestion' 'reconsider the approach' 'this session' 'before triage'; do has "$cm1" "$t"; done
+has "$(step "$cm" 6)" 'step 1'
+
 case="Next PR branches from the previous"
 ex2="$(step "$ex" 2)" ex11="$(step "$ex" 11)"
 has "$ex2" 'PR n on `<type>/<slug>-<n>` based on PR n-1.s branch'
