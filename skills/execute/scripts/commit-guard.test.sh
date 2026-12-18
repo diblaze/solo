@@ -54,10 +54,37 @@ for b in main master; do
   guard 2 "${r%/*}" "cd ${r##*/} && git add openspec a.txt && git commit -m m"
   HOME="${r%/*}" guard 2 "$tmp" "git -C ~/${r##*/} add openspec a.txt && git -C ~/${r##*/} commit -m m"
 done
+# A quoted path with a space, and a commit after a heredoc, are still read.
+s="$tmp/with space"; mv "$(repo main)" "$s"; change "$s" x approved; echo y >"$s/a.txt"; git -C "$s" add openspec a.txt
+guard 2 "$tmp" "git -C \"$s\" commit -m m"
+guard 2 "$tmp" "git -C '$s' commit -m m"
+guard 2 "$tmp" "cd \"$s\" && git commit -m 'a; b'"
+guard 2 "$s" $'cat <<EOF >n.md\nhi\nEOF\ngit commit -m m'
+# A heredoc inside a quoted command substitution, with an odd quote in its body, and a quoted delimiter with a space.
+guard 2 "$s" $'git commit -m "$(cat <<\'EOF\'\nbody with 5" screen\nEOF\n)"'
+guard 2 "$s" $'git commit -F- <<\'END X\'\nbody with 5" screen\nEND X'
+guard 2 "$s" $'cat <<\'END X\' >n.md\nhi\nEND X\ngit commit -m m'
+case="Subshell directory change stays inside"
+guard 2 "$s" "(cd /nowhere) && git commit -m m"
+guard 2 "$s" "x=\"\$(cd /nowhere && pwd)\"; git commit -m m"
+guard 2 "$s" "(cd /nowhere; (cd /else)); git commit -m m"
+guard 0 "$tmp" "(cd \"$s\"); git commit -m m"
+guard 0 "$tmp" "(cd \"$s\" && true) && git commit -m m"
+case="Directory moves followed"
+guard 2 "$tmp" "{ cd \"$s\"; git commit -m m; }"
+guard 2 "$tmp" "cd -- \"$s\" && git commit -m m"
+guard 2 "$tmp" "cd -P \"$s\" && git commit -m m"
+guard 2 "$tmp" "pushd \"$s\" >/dev/null && git commit -m m"
+guard 2 "$s" 'cd "$(git rev-parse --show-toplevel)" && git commit -m m'
+guard 2 "$tmp" "pushd \"$s\" && pushd /nowhere && popd && git commit -m m"
+case="Change commit on main refused"
 # commit -a takes modified tracked files: a tracked approved folder with edits plus code.
 r="$(repo main)"; change "$r" x approved; git -C "$r" add openspec && git -C "$r" commit -q -m plan
 echo more >>"$r/openspec/changes/x/proposal.md"; echo y >"$r/a.txt"
 guard 2 "$r" "git commit -am m"
+# Words after a command substitution still belong to the commit.
+guard 2 "$r" 'git commit -m "$(printf "%s" "a) b")" -a'
+guard 2 "$r" 'git commit -m $(echo m) -a'
 
 case="Commit on a branch allowed"
 r="$(repo main)"; change "$r" x approved; echo y >"$r/a.txt"; git -C "$r" switch -q -c feat/x; git -C "$r" add openspec a.txt
@@ -96,6 +123,12 @@ guard 0 "$r" "git status --short"
 guard 0 "$r" "git log --oneline -1"
 guard 0 "$r" "git commit-tree HEAD^{tree} -m m"
 guard 0 "$r" "echo git commit is how you save"
+guard 0 "$r" 'git log --grep "a; git commit -m m"'
+guard 0 "$r" $'cat <<\'EOF\' >notes.md\ngit commit -m m\nEOF'
+guard 0 "$r" $'cat <<-"EOF" >notes.md\n\tgit commit -m m\n\tEOF\necho done'
+guard 0 "$r" $'cat >notes.md <<EOF; echo x\ncd /tmp && git commit -m m\nEOF'
+guard 0 "$r" $'cat <<\'END X\' >notes.md\ngit commit -m m\nEND\nEND X'
+guard 0 "$r" $'x="$(cat <<\'EOF\'\ngit commit -m m\nEOF\n)"'
 mkdir -p "$tmp/plain"
 guard 0 "$tmp/plain" "git commit -m m"
 guard 0 "$tmp/does-not-exist" "git commit -m m"
@@ -105,6 +138,7 @@ rc=0; echo 'not json' | bash "$G" >/dev/null 2>&1 || rc=$?
 [ "$rc" -ne 2 ] || fail "unparsable input blocked the command"
 rc=0; printf '' | bash "$G" >/dev/null 2>&1 || rc=$?
 [ "$rc" -ne 2 ] || fail "empty input blocked the command"
+guard 0 "$r" 'git commit -m "unterminated'
 # A guard that cannot find its tools must not block either.
 bare="$tmp/bare"; mkdir -p "$bare"
 for t in bash cat dirname; do ln -sf "$(command -v "$t")" "$bare/$t"; done
