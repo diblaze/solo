@@ -4,6 +4,9 @@ description: Behavior-preserving restructuring of existing code — extract, inl
 argument-hint: <path or symbol to restructure>
 ---
 
+> Revert, drive-by and spread rules derived from Test Double's Han (https://github.com/testdouble/han),
+> Copyright 2026 Test Double, Inc., MIT License. See `NOTICE` at the repo root.
+
 # Refactor
 
 Behavior stays identical. If behavior changes, it is not a refactor — stop and go through `/solo:plan`.
@@ -23,6 +26,7 @@ Not targets: naming you dislike, formatting, "could be more elegant", file lengt
 
 ## 3. One move at a time
 Each step: one mechanical transform → run the tests → next. Never two transforms between green bars. Deletion counts as a move and is the best one.
+Red after a move → revert it to the last green state and try a smaller move; never patch forward. A bug found on the way goes in the report, not the diff: no drive-by fixes. A move that needs edits outside the named target → stop, report the spread, and let the user re-scope.
 Prefer removing an abstraction over adding one. If the refactor grows a new layer, justify it in one line or drop it.
 A mechanical move big enough to qualify under `/solo:execute` step 4 (a rename across many files, say) may go to `solo:implementer` with that recipe; outside a change, the prompt carries the named move, the allowed paths and the test command. You still run the tests yourself between moves.
 

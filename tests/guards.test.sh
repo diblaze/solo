@@ -256,6 +256,39 @@ case="Cut and coverage findings need proof, not a failing input"
 for t in 'behavioral claim' 'CUT' 'step 6' 'proof'; do has "$vs" "$t"; done
 ! rg -q 'One check fails → it goes under `Open questions:`.*never as a CRIT, WARN or CUT' <<<"$vs" || fail "every finding still needs a failing input"
 
+inv4="$(section "$P/skills/investigate/SKILL.md" '4\.')"
+tf="$P/skills/tdd/SKILL.md" rf="$P/skills/refactor/SKILL.md"
+td1="$(section "$tf" '1\.' '2\.')" td2="$(section "$tf" '2\.' '3\.')" rf3="$(section "$rf" '3\.' '4\.')"
+
+case="Third fix on an untested premise refused"
+for t in 'Two fixes .*one premise' 'write that premise as one sentence and test it' 'third'; do has "$inv4" "$t"; done
+
+case="Bug-fix test asserts the fix"
+has "$td1" 'bug fix.*asserts the correct result'
+has "$td1" 'a test that passes before the fix is rewritten'
+# The bug's own exception is a red failure: only an import error, typo or harness problem is not.
+has "$td1" 'the failure comes from the code under test, not an import error, typo or harness problem'
+! rg -qF 'Failure must be the assertion failing' <<<"$td1" || fail "red still requires an assertion failure"
+
+case="No-op test thrown out"
+has "$td1" 'returned nothing.*thrown out'
+
+case="First-run pass diagnosed"
+has "$td1" 'passes on its first run.*stop'
+
+case="Out-of-scope green refused"
+has "$td2" 'code the change owns'
+has "$td2" 'edits code outside the approved scope \(a shared library or another package outside it\)'
+has "$td2" 'redesign the test or defer'
+
+case="Red move reverted"
+has "$rf3" 'Red after a move.*revert'
+has "$rf3" 'never patch forward'
+
+case="Spreading edits stop the refactor"
+has "$rf3" 'drive-by'
+has "$rf3" 'outside the named target.*re-scope'
+
 case="Next PR branches from the previous"
 ex2="$(step "$ex" 2)" ex11="$(step "$ex" 11)"
 has "$ex2" 'PR n on `<type>/<slug>-<n>` based on PR n-1.s branch'
