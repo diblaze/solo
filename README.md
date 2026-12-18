@@ -112,7 +112,7 @@ Skills run these instead of retyping CLI commands, so every run does the same th
 | `skills/review/scripts/review-md.sh [--base <ref>]` | Prints the root `REVIEW.md` and the nearest one above each changed and untracked file, read from the base ref (default `origin/main`) with `git show`, so a branch cannot loosen the rules it is reviewed by; nothing when there are none; exit 1 on an unknown ref or unrelated history, 127 on a shell older than Bash 4.4 |
 | `skills/comments/scripts/threads.sh <list\|reply\|resolve> … [--dry-run]` | `list [<pr>] [--all]` prints the unresolved review threads of the branch's PR (or `<pr>`), read from its base repository: thread id, state, path, line, first comment id, comments; `reply <comment-id> --body-file <f> [--pr <n>]` answers a thread; `resolve <PRRT_id>…` resolves threads, one call each. Bad input exits 2 before `gh` runs |
 
-Tests: `bash skills/plan/scripts/scripts.test.sh`, `bash skills/pr-ready/scripts/open-pr.test.sh`, `bash tests/guards.test.sh`, `bash skills/map/scripts/check-map.test.sh`, `bash skills/issues/scripts/issue.test.sh` (needs `jq`), `bash skills/execute/scripts/commit-guard.test.sh`, `bash skills/execute/scripts/placeholders.test.sh`, `bash skills/review/scripts/review-md.test.sh` and `bash skills/comments/scripts/threads.test.sh` (needs `jq`). The eval suite (`bash evals/run.sh`) is not a test: it calls the model and runs only by hand.
+Tests: `bash skills/plan/scripts/scripts.test.sh`, `bash skills/pr-ready/scripts/open-pr.test.sh`, `bash tests/guards.test.sh`, `bash skills/map/scripts/check-map.test.sh`, `bash skills/issues/scripts/issue.test.sh` (needs `jq`), `bash skills/execute/scripts/commit-guard.test.sh`, `bash skills/execute/scripts/placeholders.test.sh`, `bash skills/review/scripts/review-md.test.sh`, `bash skills/comments/scripts/threads.test.sh` (needs `jq`) and `bash opencode/install.test.sh`. The eval suite (`bash evals/run.sh`) is not a test: it calls the model and runs only by hand.
 
 ## Rules the plugin enforces
 
@@ -148,6 +148,89 @@ Then:
 1. Run `/solo:standard` once per repo, so the skills know its runner and check command.
 2. Under zsh, add `"env": {"CLAUDE_CODE_SHELL": "/bin/bash"}` to `~/.claude/settings.json`, so Bash tool calls run real bash.
 3. Add the recommended `permissions` rules from [SECURITY.md](SECURITY.md): they deny reads of the usual secrets files and the git commands that destroy uncommitted work. Never run solo in `bypassPermissions` mode.
+
+To run solo in OpenCode instead, see [OpenCode](#opencode).
+
+## OpenCode
+
+solo also installs into OpenCode V2 from a clone. You need the tools from [Install](#install), plus `opencode` and `awk`:
+
+```sh
+git clone https://github.com/diblaze/solo.git
+bash solo/opencode/install.sh
+```
+
+The installer writes only under `~/.config/opencode` (or `$XDG_CONFIG_HOME/opencode`) and prints every path it writes:
+
+- every skill as `solo-<name>` in `skills/`, with its text adapted to OpenCode: absolute, single-quoted script paths, the question tool, subagent follow-ups by session ID. Load one with `@solo-plan`, `@solo-execute` and so on.
+- one subagent per role in `agents/solo/`: `solo/planner`, `solo/explorer`, `solo/implementer`, `solo/reviewer`, plus the raised copies (`solo/implementer-hard`, `solo/reviewer-hard`) and the larger-tier copies (`solo/implementer-opus`, `solo/implementer-fable`, `solo/planner-fable`). Each runs with its effort as the model variant. The explorer and reviewer have the edit tool denied; they can still run shell commands.
+
+`skills/.solo` lists every path the installer wrote. A rerun deletes the ones the clone no longer has and leaves everything else alone: skills and agents you wrote yourself, also inside `agents/solo/`. A `solo-<name>` skill or an `agents/solo/` file with a name the installer uses but did not write stops the install with its path; move it away and rerun. Without `jq` on `PATH` the installer warns, since solo's scripts and its commit guard need it.
+
+Pick the models in `~/.config/opencode/solo-models`, one `<tier> <provider/model>` line per tier. The provider names here are placeholders:
+
+```text
+haiku  acme/claude-haiku-5-5
+sonnet acme/claude-sonnet-5-5
+opus   acme/claude-opus-5-5
+fable  acme/claude-fable-5-2
+```
+
+The agents use the efforts medium (explorer, implementer), high and xhigh (`solo/reviewer-hard`) as model variants. Not every model has them: Haiku 4.5 and Sonnet 4.5 offer only high and max, and Opus 4.5 has no xhigh. A dispatch with a variant the model lacks fails, so for such a model pin the variant on its line, and every agent of that tier uses it: `haiku acme/claude-haiku-4-5#high`. A model with no variants at all takes `#default`, which writes the model without a variant so it runs on its own default: `haiku acme/small-model#default`. To keep the effort names instead, define them for that model in your `opencode.jsonc`, in its `variants` list (OpenCode's models docs, Variants):
+
+```jsonc
+{
+  "providers": {
+    "acme": {
+      "models": {
+        "small-model": {
+          "variants": [{ "id": "medium", "settings": {} }, { "id": "high", "settings": {} }, { "id": "xhigh", "settings": {} }]
+        }
+      }
+    }
+  }
+}
+```
+
+A tier without a line takes the newest `claude-<tier>-<n>` model that `opencode models` lists, when exactly one provider lists it; at two providers the installer stops and names the line to add. When that provider lists the model in several regions (`eu.`, `us.`, `global.`), add a `region <prefix>` line such as `region eu`, or set `SOLO_REGION=eu` for the run: the installer then takes the newest model of that region, even when another region has a newer one, and stops naming the candidates when the region has none. Without a region it stops when the newest model is in several regions. A provider whose model IDs carry no prefix ignores the region. `haiku`, `sonnet` and `opus` are required. `fable` is optional: without a model, or when its pick would stop the installer, the Fable copies are skipped and the installer names the line to add.
+
+Rerun `bash solo/opencode/install.sh` after a `git pull` to update. A run that cannot resolve a required tier changes nothing.
+
+The installer does not edit your `opencode.jsonc`. OpenCode's build agent runs shell commands without asking, so add these rules yourself: they deny reads of the usual secrets files, ask before the scripts that write locally or to GitHub and before `git push`, and block the git commands that destroy uncommitted work. The last matching rule wins.
+
+```jsonc
+{
+  "permissions": [
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*secrets/*", "effect": "deny" },
+    { "action": "read", "resource": "*.sops*", "effect": "deny" },
+    { "action": "read", "resource": "*keys.txt", "effect": "deny" },
+    { "action": "read", "resource": "*auth.json", "effect": "deny" },
+    { "action": "shell", "resource": "*/scripts/new-change.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/create-issue.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/set-status.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/verify-commits.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/fold.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/open-pr.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/merge-pr.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/issue.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/issue.sh' list *", "effect": "allow" },
+    { "action": "shell", "resource": "*/scripts/issue.sh' milestone list", "effect": "allow" },
+    { "action": "shell", "resource": "*/scripts/threads.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/threads.sh' list *", "effect": "allow" },
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git restore *", "effect": "ask" },
+    { "action": "shell", "resource": "git stash *", "effect": "ask" },
+    { "action": "shell", "resource": "git checkout -- *", "effect": "ask" },
+    { "action": "shell", "resource": "git push --force *", "effect": "deny" },
+    { "action": "shell", "resource": "git reset --hard *", "effect": "deny" },
+    { "action": "shell", "resource": "git clean *", "effect": "deny" }
+  ]
+}
+```
+
+The skills quote each script path (`'<config>/skills/solo-issues/scripts/issue.sh' list`), so the `allow` rules match the quote after `.sh`; the `ask` rules match with or without it. With any shell `deny` rule in place, OpenCode refuses a command its scanner cannot analyze (an `eval`, malformed syntax) instead of asking.
 
 ## Worked example
 
