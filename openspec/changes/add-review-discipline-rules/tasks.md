@@ -10,8 +10,8 @@
 - [x] 2.4 `skills/refactor/SKILL.md` §3 rules (E6, E16), Han header; verify: the refactor cases pass and `wc -l skills/{investigate,tdd,refactor}/SKILL.md agents/reviewer.md` shows none over 50
 
 ## 3. Round cap
-- [ ] 3.1 Failing case in `tests/guards.test.sh` proving "Fourth round asks first" (comments step 6 names three rounds, `AskUserQuestion` and reconsidering the approach; step 4 still has no `rebase`, the file no `git push`) (E8); verify: it fails
-- [ ] 3.2 `skills/comments/SKILL.md` step 6 round cap (E7, E17); verify: `bash tests/guards.test.sh` passes
+- [x] 3.1 Failing case in `tests/guards.test.sh` proving "Fourth round asks first" (comments step 6 names three rounds, `AskUserQuestion` and reconsidering the approach; step 4 still has no `rebase`, the file no `git push`) (E8); verify: it fails
+- [x] 3.2 `skills/comments/SKILL.md` step 6 round cap (E7, E17); verify: `bash tests/guards.test.sh` passes
 
 ## 4. Credit
 - [ ] 4.1 `NOTICE`: ub-mode entry (URL, MIT; reworded rules in `agents/reviewer.md`, `skills/investigate/SKILL.md`, `skills/tdd/SKILL.md`), the existing Han entry extended with the reworded rules in `skills/tdd/SKILL.md` and `skills/refactor/SKILL.md`, and "Copyright (c) 2026 Robert C. Martin" added to the copyright lines above the one MIT text (E10, E13, E16); verify: `rg -c 'Robert C. Martin|skills/refactor/SKILL.md' NOTICE` prints 2 or more
