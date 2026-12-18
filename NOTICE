@@ -11,9 +11,12 @@ This product includes material derived from Han
 (https://github.com/testdouble/han), licensed under the MIT License.
 
 Derived material, reworded: the Evidence and YAGNI sections of
-skills/brainstorm/SKILL.md (from Han's evidence and YAGNI rules) and the
-counter-check of skills/investigate/SKILL.md (from Han's adversarial validator).
-Each carries an attribution line in its header.
+skills/brainstorm/SKILL.md (from Han's evidence and YAGNI rules), the
+counter-check of skills/investigate/SKILL.md (from Han's adversarial validator),
+the bug-fix, first-run and scope rules of skills/tdd/SKILL.md (from Han's TDD
+skill and its failure modes), and the revert, drive-by and spread rules of
+skills/refactor/SKILL.md (from Han's refactor skill). Each carries an
+attribution line in its header.
 
 This product includes material derived from oh-my-claudecode
 (https://github.com/Yeachan-Heo/oh-my-claudecode), licensed under the MIT License.
@@ -22,11 +25,20 @@ Derived material, reworded: the smell classes, pass order and UI-defaults list o
 skills/slop/SKILL.md, from its ai-slop-cleaner skill. It carries an attribution
 line in its header.
 
-All three upstreams use the MIT License below, under these copyright lines:
+This product includes material derived from ub-mode
+(https://github.com/unclebob/ub-mode), licensed under the MIT License.
+
+Derived material, reworded: the parse-once, illegal-state and rerun probes of
+agents/reviewer.md, the premise rule of skills/investigate/SKILL.md, and the
+no-op test rule of skills/tdd/SKILL.md. Each carries an attribution line in its
+header.
+
+All four upstreams use the MIT License below, under these copyright lines:
 
 Copyright (c) 2025 Siqi Chen
 Copyright 2026 Test Double, Inc.
 Copyright (c) 2025 Yeachan Heo
+Copyright (c) 2026 Robert C. Martin
 
 MIT License
 
