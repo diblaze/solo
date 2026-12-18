@@ -30,7 +30,7 @@ The system SHALL dispatch the implementer at high effort for a task group that c
 - **THEN** the implementer runs at the middle tier with medium effort
 
 ### Requirement: Large diff raises the reviewer
-The system SHALL dispatch the reviewer at xhigh effort when the diff under review has more than 400 changed lines, and at its default effort otherwise.
+The system SHALL dispatch the reviewer at xhigh effort when the diff under review has more than 400 changed lines, counting the committed diff against the base, or for a working-tree review the uncommitted diff plus the lines of untracked files (a symlink one line, devices and binaries none, links never followed), and at its default effort otherwise.
 
 #### Scenario: Large diff raises the reviewer
 - **GIVEN** a branch with more than 400 changed lines against its base
@@ -41,6 +41,11 @@ The system SHALL dispatch the reviewer at xhigh effort when the diff under revie
 - **GIVEN** a branch with 400 or fewer changed lines against its base
 - **WHEN** a review runs
 - **THEN** the reviewer runs at high effort
+
+#### Scenario: Working-tree diff sized
+- **GIVEN** a branch with nothing committed against its base, and more than 400 changed lines in tracked and untracked files
+- **WHEN** a review runs on the working tree
+- **THEN** the reviewer runs at xhigh effort
 
 ### Requirement: Largest tier only on the user's yes
 The system SHALL run the planner or the implementer on the largest tier only after the user approves it, and SHALL say so and keep the role's usual tier when that tier is not installed.

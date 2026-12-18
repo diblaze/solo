@@ -468,6 +468,44 @@ done
 ! rg -q 'once:|if:' <<<"$ef" || fail "commit guard is one-shot or filtered"
 [ -f "$P/skills/execute/scripts/commit-guard.sh" ] || fail "commit-guard.sh missing"
 
+case="Role runs at its tier"
+for want in "explorer medium -" "implementer medium high" "planner high -" "reviewer high xhigh"; do
+  read -r role effort hard <<<"$want"
+  af="$(fm "$P/agents/$role.md")"
+  rg -qx "effort: $effort" <<<"$af" || fail "$role: not effort: $effort"
+  if [ "$hard" = - ]; then ! rg -q '^hard-effort:' <<<"$af" || fail "$role: has a hard-effort"
+  else rg -qx "hard-effort: $hard" <<<"$af" || fail "$role: not hard-effort: $hard"; fi
+done
+
+ex4="$(step "$ex" 4)"
+row="$(rg -F '| `solo:implementer`' <<<"$ex4")"
+
+case="New code at the default tier"
+has "$row" 'sonnet at medium effort by default'
+
+case="Behavior fix raises the implementer"
+has "$row" '`effort: "high"` when the group changes how existing code behaves'
+
+case="Heavy group on the large tier"
+has "$row" '`model: "opus", effort: "high"` when the group is heavy'
+
+rev3="$(step "$rev" 3)"
+
+case="Large diff raises the reviewer"
+has "$rev3" 'committed → `git diff --shortstat <ref>\.\.\.HEAD`'
+has "$rev3" '[Mm]ore than 400 changed lines.*`effort: "xhigh"`'
+
+case="Working-tree diff sized"
+has "$rev3" 'working tree → `git diff --shortstat HEAD` plus the lines of the untracked files'
+# Untracked files counted without following links or reading devices and binaries, paths after --.
+has "$rev3" '\[ -L "\$f" \] \|\| \[ -f "\$f" \]'
+has "$rev3" 'git diff --no-index --numstat -- /dev/null "\$f"'
+has "$rev3" 'a symlink counts one line'
+! rg -qF 'xargs -0 cat' <<<"$rev3" || fail "untracked files read through cat"
+
+case="Small diff keeps the reviewer's default"
+has "$rev3" '400 or fewer.*default effort'
+
 case="Version has one source"
 # versions <plugin.json> <manifest>: fails naming both when the plugin version is not the release manifest's.
 versions() {
