@@ -4,7 +4,7 @@ Installing solo's skills, agents and commit guard into OpenCode from a clone: wh
 ## ADDED Requirements
 
 ### Requirement: Skills installed under a solo prefix
-The system SHALL install every solo skill into the user's OpenCode skills directory as `solo-<name>`, replace on every run each skill and agent an earlier run wrote, delete one that no longer exists in the clone, refuse before changing anything when a skill or agent path it would write exists and no earlier run wrote it, and leave every other skill and agent file untouched.
+The system SHALL install every solo skill into the user's OpenCode skills directory as `solo-<name>`, replace on every run each skill and agent an earlier run wrote, delete one that no longer exists in the clone, refuse before changing anything when a skill, agent or plugin path it would write exists and no earlier run wrote it, and leave every other skill, agent and plugin file untouched.
 
 #### Scenario: Skills installed with a solo prefix
 - **GIVEN** an OpenCode config directory with no solo skills
@@ -30,6 +30,11 @@ The system SHALL install every solo skill into the user's OpenCode skills direct
 - **GIVEN** an agent file the user wrote in the solo agent directory, and an agent an earlier run wrote that the clone no longer has
 - **WHEN** the installer runs
 - **THEN** the user's file is unchanged and the earlier run's agent is deleted
+
+#### Scenario: Same-name plugin not replaced
+- **GIVEN** a plugin file with the name of a solo plugin that no earlier run wrote
+- **WHEN** the installer runs
+- **THEN** it exits non-zero naming that path, and the plugin and every agent are unchanged
 
 #### Scenario: Same-name agent not replaced
 - **GIVEN** a file in the solo agent directory with the name of a solo agent that no earlier run wrote

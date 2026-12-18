@@ -85,6 +85,29 @@ has "$(cat "$S/solo-review/SKILL.md")" "the request's arguments"
 has "$(cat "$S/solo-ship/SKILL.md")" '@solo-execute'
 has "$(cat "$S/solo-review/SKILL.md")" '`solo/reviewer`'
 
+case="Commit guard plugin installed"
+fresh; install 0
+cmp -s "$R/opencode/plugins/solo-commit-guard.js" "$C/plugins/solo-commit-guard.js" || fail "plugin not copied"
+[ -f "$C/plugins/../skills/solo-execute/scripts/commit-guard.sh" ] || fail "guard not where the plugin looks"
+rg -qx 'solo-commit-guard.js' "$S/.solo" || fail "plugin not in the manifest"
+has "$out" "wrote $C/plugins/solo-commit-guard.js"
+echo old >"$C/plugins/solo-old.js"
+echo mine >"$C/plugins/mine.js"
+printf 'solo-old.js\n' >>"$S/.solo"
+install 0
+[ ! -e "$C/plugins/solo-old.js" ] && [ -f "$C/plugins/mine.js" ] || fail "plugins dir not kept in step with the clone"
+
+case="Same-name plugin not replaced"
+fresh
+mkdir -p "$C/plugins"
+echo mine >"$C/plugins/solo-commit-guard.js"
+install 1
+has "$out" "$C/plugins/solo-commit-guard.js"
+[ "$(cat "$C/plugins/solo-commit-guard.js")" = mine ] || fail "user's plugin replaced"
+[ ! -e "$A" ] || fail "agents written after a refusal"
+rm "$C/plugins/solo-commit-guard.js"
+install 0
+
 case="Agent per role"
 for want in "explorer haiku medium" "implementer sonnet medium" "planner opus high" "reviewer opus high"; do
   read -r role tier effort <<<"$want"
