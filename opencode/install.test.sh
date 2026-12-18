@@ -356,4 +356,14 @@ while IFS= read -r p; do
 done < <(rg -o -N --no-filename -r '$1' "'(/[^']*/scripts/[A-Za-z0-9_-]+\.sh)'" "$S"/solo-*/ -g '*.md' | sort -u)
 [ "$n" -gt 0 ] || fail "no quoted script paths found"
 
+case="Agent named in skill text installed"
+fresh
+mkdir -p "$C"
+echo 'gpt.opus other/gpt-9' >"$C/solo-models"
+install 0
+named="$(rg -o -N --no-filename '`solo/[a-z-]+`' "$S"/solo-*/SKILL.md | tr -d '`' | sort -u)"
+[ -n "$named" ] || fail "no agent named in skill text"
+for a in $named; do [ -f "$C/agents/$a.md" ] || fail "skill text names $a, which is not installed"; done
+rg -qxF 'solo/planner-fable' <<<"$named" || fail "planner-fable not named"
+
 echo "install.test.sh: ok"
