@@ -5,6 +5,7 @@ tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
 hard-effort: xhigh
+cross-family: true
 ---
 
 > Parse-once, illegal-state and rerun probes derived from Robert C. Martin's ub-mode

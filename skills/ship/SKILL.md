@@ -16,6 +16,7 @@ Same gates, one invocation. Nothing here is a shortcut past a gate; it removes t
    - check fails after the fix attempt → show output, ask
    - reviewer CRIT you cannot resolve → show it, ask
    - execute needs to change a requirement → say what and why, ask
+   - review reports `no review ran` → show it, ask
 6. `/solo:pr-ready <base>` — folds the delta specs into `openspec/specs/`, archives the change, opens the PR. Print the PR URL.
    Plan split into stacked PRs (group headings tagged `(PR n, ~N lines)`) → execute and pr-ready alternate once per PR, in order: `/solo:execute <slug>` (builds the next PR's groups on its branch and stops), then `/solo:pr-ready <base>` for that PR (`<base>` = the base branch for PR 1, PR n-1's branch for PR n). Only the last PR folds the specs. Print every PR URL.
 

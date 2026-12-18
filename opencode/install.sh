@@ -4,7 +4,8 @@
 #
 # Writes under ${XDG_CONFIG_HOME:-$HOME/.config}/opencode, and nothing else there:
 #   skills/solo-<name>/   every skill, its text adapted to OpenCode
-#   agents/solo/<id>.md   one subagent per role, plus its raised (-hard) and extra-tier copies
+#   agents/solo/<id>.md   one subagent per role, plus its raised (-hard) and extra-tier copies, and
+#                         for a cross-family role one copy per family (-claude, -gpt) and their -hard
 #   plugins/solo-*.js     the plugins in opencode/plugins/ (the commit guard)
 # skills/.solo lists what it wrote: an entry the clone no longer has is deleted, a solo-named path it
 # did not write is refused, and nothing else is touched.
@@ -15,10 +16,13 @@
 # does; without one, region variants of the newest model are refused. A provider whose IDs all start
 # with claude- ignores the region. A role's own tier is required; an extra tier without a model, or whose
 # pick is refused, is skipped with the reason.
-# An agent's variant is the one its line pins, else its effort; "#default" pins none, so the model runs
-# on its default. A model that lacks an effort's variant either pins one or gets it defined in
-# opencode.jsonc (providers.<id>.models.<model>.variants, see the README). Nothing is swapped in before
-# all resolve, and the manifest owns every path before the swap writes it.
+# A family copy takes a "<family>.<tier>" line, else the tier's model when it is that family, else for
+# claude the catalog pick, by the same region rule; a family without a model, or on the role's own model,
+# is skipped. Each description ends with the agent's model and family. An agent's variant is the one its
+# line pins, else its effort; "#default" pins none, so the model runs on its default. A model that lacks
+# an effort's variant either pins one or gets it defined in opencode.jsonc
+# (providers.<id>.models.<model>.variants, see the README). Nothing is swapped in before all resolve,
+# and the manifest owns every path before the swap writes it.
 set -euo pipefail
 ( mapfile -d '' -t _p </dev/null && declare -A _a ) 2>/dev/null || { echo "install.sh: needs Bash 4.4 or newer (mapfile -d, declare -A), this is ${BASH_VERSION}" >&2; exit 127; }
 command -v jq >/dev/null 2>&1 || echo "install.sh: warning: jq is not on PATH; solo's scripts and its commit guard need it" >&2
@@ -63,7 +67,7 @@ adapt() {
     -e 's|solo:([a-z-]+)|solo-\1|g'
 }
 
-# mapped <tier>: m = the models file's model for that tier, or empty.
+# mapped <key>: m = the models file's model for that key, or empty.
 mapped() {
   m=""
   [ ! -f "$models" ] || m="$(awk -v k="$1" '$1 == k {print $2; exit}' "$models")"
@@ -74,9 +78,9 @@ mapped() {
 # no <optional> <message>: dies, or for an optional pick prints the message; the caller then returns.
 no() { [ -n "$1" ] || die "$2"; echo "$2"; }
 
-# picked <tier> [optional]: m = the newest catalog model of that tier, or empty; refuses one at several
-# providers, none in the named region, or several regions without one named. An optional pick prints why
-# instead.
+# picked <tier> [optional] [label]: m = the newest catalog model of that tier, or empty; refuses one at
+# several providers, none in the named region, or several regions without one named. An optional pick
+# prints why instead. The label names the models file line, the tier by default.
 picked() {
   local c n r all
   # Version-sorted on the part from claude-<tier>-, so a region prefix does not decide which is newest.
@@ -85,7 +89,7 @@ picked() {
   m=""
   [ -n "$c" ] || return 0
   n="$(cut -f2 <<<"$c" | cut -d/ -f1 | sort -u | wc -l)"
-  [ "$n" -eq 1 ] || { no "${2:-}" "tier $1 found at several providers: $(cut -f2 <<<"$c" | tr '\n' ' ')- add one line '$1 <provider/model>' to $models"; return 0; }
+  [ "$n" -eq 1 ] || { no "${2:-}" "tier $1 found at several providers: $(cut -f2 <<<"$c" | tr '\n' ' ')- add one line '${3:-$1} <provider/model>' to $models"; return 0; }
   r="${SOLO_REGION:-}"
   [ -n "$r" ] || [ ! -f "$models" ] || r="$(awk '$1 == "region" {print $2; exit}' "$models")"
   # A named region keeps only its own models before the newest is taken, when any model ID carries a
@@ -93,34 +97,56 @@ picked() {
   if [ -n "$r" ] && awk -F'\t' '{i = index($2, "/")} substr($2, i + 1, 7) != "claude-" {f = 1} END {exit !f}' <<<"$c"; then
     all="$c"
     c="$(awk -F'\t' -v r="$r." '{i = index($2, "/")} substr($2, i + 1, length(r)) == r' <<<"$all")"
-    [ -n "$c" ] || { no "${2:-}" "no $1 model for region $r among: $(cut -f2 <<<"$all" | tr '\n' ' ')- add one line '$1 <provider/model>' to $models"; return 0; }
+    [ -n "$c" ] || { no "${2:-}" "no $1 model for region $r among: $(cut -f2 <<<"$all" | tr '\n' ' ')- add one line '${3:-$1} <provider/model>' to $models"; return 0; }
   fi
   # The newest version; several entries left for it are region variants with no region named.
   c="$(awk -F'\t' -v k="$(tail -1 <<<"$c" | cut -f1)" '$1 == k {print $2}' <<<"$c")"
-  [ "$(wc -l <<<"$c")" -eq 1 ] || { no "${2:-}" "tier $1 has several region variants: $(tr '\n' ' ' <<<"$c")- add one line 'region <prefix>' or '$1 <provider/model>' to $models, or set SOLO_REGION"; return 0; }
+  [ "$(wc -l <<<"$c")" -eq 1 ] || { no "${2:-}" "tier $1 has several region variants: $(tr '\n' ' ' <<<"$c")- add one line 'region <prefix>' or '${3:-$1} <provider/model>' to $models, or set SOLO_REGION"; return 0; }
   m="$c"
-  echo "$1: $m (newest in opencode models)"
+  echo "${3:-$1}: $m (newest in opencode models)"
 }
 
 declare -A tier=()
-# model_of <tier> [optional]: m = the tier's model, or empty; resolved once, and again when a tier an
-# optional pick left empty is required.
+# model_of <tier>|<family>.<tier> [optional]: m = its model, or empty; resolved once, and again when a
+# tier an optional pick left empty is required. A family key takes its models file line, else the tier's
+# model when that is of the family, else for claude the catalog pick.
 model_of() {
   if [ -z "${tier[$1]+x}" ] || { [ -z "${tier[$1]}" ] && [ -z "${2:-}" ]; }; then
     mapped "$1"
-    [ -n "$m" ] || picked "$1" "${2:-}"
+    if [ -z "$m" ] && [[ "$1" != *.* ]]; then
+      picked "$1" "${2:-}"
+    elif [ -z "$m" ]; then
+      local fam="${1%%.*}" t="${1#*.}"
+      model_of "$t"
+      if [[ "${m#*/}" != *"$fam"* ]]; then
+        m=""
+        [ "$fam" != claude ] || picked "$t" optional "$1"
+      fi
+    fi
     tier[$1]="$m"
   fi
   m="${tier[$1]}"
 }
 
-# agent <src> <id> <model> <effort>: writes the OpenCode subagent, its variant the model's pinned one, else
-# the effort; roles without Edit or Write cannot edit.
+# family_of <model> <tier>: the family whose "<family>.<tier>" line names the model, else claude or gpt
+# when the model ID without its provider contains that name, else nothing.
+family_of() {
+  local f l
+  for f in claude gpt; do
+    l=""
+    [ ! -f "$models" ] || l="$(awk -v k="$f.$2" '$1 == k {print $2; exit}' "$models")"
+    [ "${l%%#*}" != "${1%%#*}" ] || { echo "$f"; return; }
+  done
+  for f in claude gpt; do [[ "${1#*/}" != *"$f"* ]] || { echo "$f"; return; }; done
+}
+
+# agent <src> <id> <model> <effort> [family]: writes the OpenCode subagent, its variant the model's pinned
+# one, else the effort, its description naming the model and family; roles without Edit or Write cannot edit.
 agent() {
   local tools; tools="$(fm "$1" tools)"
   {
     echo ---
-    echo "description: $(fm "$1" description | adapt)"
+    echo "description: $(fm "$1" description | adapt) Runs on ${3%%#*}${5:+, $5 family}."
     echo "mode: subagent"
     if [[ "$3" == *"#default" ]]; then echo "model: ${3%#default}"
     elif [[ "$3" == *"#"* ]]; then echo "model: $3"
@@ -136,11 +162,25 @@ for f in "$repo"/agents/*.md; do
   [ -n "$effort" ] && [ -n "$base" ] || die "$f: needs model and effort"
   model_of "$base"
   [ -n "$m" ] || die "no model for tier $base (role $role): add '$base <provider/model>' to $models"
-  agent "$f" "$role" "$m" "$effort"
-  [ -z "$hard" ] || agent "$f" "$role-hard" "$m" "$hard"
+  mine="$m" fam="$(family_of "$m" "$base")"
+  agent "$f" "$role" "$m" "$effort" "$fam"
+  [ -z "$hard" ] || agent "$f" "$role-hard" "$m" "$hard" "$fam"
+  if [ "$(fm "$f" cross-family)" = true ]; then
+    # A copy on the role's own model would retry the same model, so it is not written.
+    for fam in claude gpt; do
+      model_of "$fam.$base" optional
+      copies="solo/$role-$fam${hard:+ and solo/$role-$fam-hard}"
+      if [ -z "$m" ]; then echo "skipped $copies: no $fam model for $base"
+      elif [ "$m" = "$mine" ]; then echo "skipped $copies: same model as solo/$role"
+      else
+        agent "$f" "$role-$fam" "$m" "$effort" "$fam"
+        [ -z "$hard" ] || agent "$f" "$role-$fam-hard" "$m" "$hard" "$fam"
+      fi
+    done
+  fi
   for t in $(fm "$f" opencode-tiers); do
     model_of "$t" optional
-    if [ -n "$m" ]; then agent "$f" "$role-$t" "$m" "${hard:-$effort}"
+    if [ -n "$m" ]; then agent "$f" "$role-$t" "$m" "${hard:-$effort}" "$(family_of "$m" "$t")"
     else echo "skipped solo/$role-$t: no model for $t"; fi
   done
 done
