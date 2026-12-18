@@ -289,7 +289,7 @@ done
 declare -A READONLY=(
   [plan]=$'Bash(${CLAUDE_SKILL_DIR}/scripts/read-issue.sh *)\nBash(${CLAUDE_SKILL_DIR}/scripts/validate-change.sh *)'
   [investigate]='Bash(${CLAUDE_SKILL_DIR}/../plan/scripts/read-issue.sh *)'
-  [execute]='Bash(${CLAUDE_SKILL_DIR}/../plan/scripts/validate-change.sh *)'
+  [execute]=$'Bash(${CLAUDE_SKILL_DIR}/../plan/scripts/validate-change.sh *)\nBash(${CLAUDE_SKILL_DIR}/scripts/placeholders.sh *)'
   [issues]=$'Bash(${CLAUDE_SKILL_DIR}/scripts/issue.sh list)\nBash(${CLAUDE_SKILL_DIR}/scripts/issue.sh list *)\nBash(${CLAUDE_SKILL_DIR}/scripts/issue.sh milestone list)'
   [map]='Bash(${CLAUDE_SKILL_DIR}/scripts/check-map.sh)'
   [review]='Bash(${CLAUDE_SKILL_DIR}/scripts/review-md.sh *)'

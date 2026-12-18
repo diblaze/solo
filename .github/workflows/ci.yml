@@ -40,6 +40,7 @@ jobs:
           bash skills/map/scripts/check-map.test.sh
           bash skills/issues/scripts/issue.test.sh
           bash skills/execute/scripts/commit-guard.test.sh
+          bash skills/execute/scripts/placeholders.test.sh
           bash skills/review/scripts/review-md.test.sh
           bash skills/comments/scripts/threads.test.sh
 
