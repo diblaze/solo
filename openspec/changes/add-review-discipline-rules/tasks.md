@@ -1,7 +1,7 @@
 # Tasks
 ## 1. Reviewer discipline
-- [ ] 1.1 Failing cases in `tests/guards.test.sh` (E9) proving "Rerun probe in the procedure" (reviewer step 4 names parsing once, illegal states and a crash halfway), "Same bug elsewhere listed" (step 2 and the finding format carry `Also at:`), "Unchecked suspicion becomes an open question" (a step before Output names the guard outside the hunk, the framework, a concrete failing input, and the end block has `Open questions:`); verify: `bash tests/guards.test.sh` fails on the first new case
-- [ ] 1.2 `agents/reviewer.md` steps 2 and 4, a new verify step, the finding format and end block (E1-E3, E12, E17); ub-mode header line; verify: the 1.1 cases pass
+- [x] 1.1 Failing cases in `tests/guards.test.sh` (E9) proving "Rerun probe in the procedure" (reviewer step 4 names parsing once, illegal states and a crash halfway), "Same bug elsewhere listed" (step 2 and the finding format carry `Also at:`), "Unchecked suspicion becomes an open question" (a step before Output names the guard outside the hunk, the framework, a concrete failing input, and the end block has `Open questions:`); verify: `bash tests/guards.test.sh` fails on the first new case
+- [x] 1.2 `agents/reviewer.md` steps 2 and 4, a new verify step, the finding format and end block (E1-E3, E12, E17); ub-mode header line; verify: the 1.1 cases pass
 
 ## 2. Build discipline
 - [ ] 2.1 Failing cases in `tests/guards.test.sh` proving "Third fix on an untested premise refused" (investigate §4), "Bug-fix test asserts the fix" and "No-op test thrown out" and "First-run pass diagnosed" (tdd §1), "Out-of-scope green refused" (tdd §2), "Red move reverted" and "Spreading edits stop the refactor" (refactor §3, with `patch forward` and `drive-by`); the existing investigate case still passes (E9); verify: `bash tests/guards.test.sh` fails on the first new case
