@@ -236,6 +236,26 @@ has "$p3" 'Dispatch `solo:planner`'
 has "$p3" 'model: "fable"'
 has "$p3" 'needs `solo:explorer`'
 
+rv="$(cat "$P/agents/reviewer.md")"
+
+case="Rerun probe in the procedure"
+rv4="$(step "$rv" 4)"
+for t in 'parsed .*once' 'illegal state' 'run twice' 'crash halfway'; do has "$rv4" "$t"; done
+
+case="Same bug elsewhere listed"
+has "$(step "$rv" 2)" 'Also at:'
+has "$(rg '^path:line: CRIT' <<<"$rv")" 'Also at:'
+
+case="Unchecked suspicion becomes an open question"
+vs="$(rg '^[0-9]+\. Check before reporting' <<<"$rv" || true)"
+for t in 'guard outside the hunk' 'framework' 'concrete input' 'Open questions:'; do has "$vs" "$t"; done
+[ "$(awk '/^[0-9]+\. Check before reporting/ {print NR; exit}' <<<"$rv")" -lt "$(awk '/^## Output/ {print NR; exit}' <<<"$rv")" ] || fail "check step not before Output"
+has "$(section "$P/agents/reviewer.md" Output)" '^Open questions:'
+
+case="Cut and coverage findings need proof, not a failing input"
+for t in 'behavioral claim' 'CUT' 'step 6' 'proof'; do has "$vs" "$t"; done
+! rg -q 'One check fails → it goes under `Open questions:`.*never as a CRIT, WARN or CUT' <<<"$vs" || fail "every finding still needs a failing input"
+
 case="Next PR branches from the previous"
 ex2="$(step "$ex" 2)" ex11="$(step "$ex" 11)"
 has "$ex2" 'PR n on `<type>/<slug>-<n>` based on PR n-1.s branch'
