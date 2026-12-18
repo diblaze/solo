@@ -14,18 +14,19 @@ Issue: diblaze/solo#42
 - `review-md.sh`, every change script and the commit guard refuse, naming the Bash version they need, when the shell lacks the array features they use.
 - `check-map.sh` skips links in tilde fences and in fences longer than three characters, and checks links after a fence closes.
 - `open-pr.sh` refuses a branch with an unsquashed `fixup!`, `squash!` or `amend!` commit, or an added `ponytail:` marker.
+- Review fixes: the placeholder scan stops with exit 2 when a git call fails, skips the secret files, keeps renames, merged hunks and quoted paths right; the marker check masks code spans and Markdown headings and catches a marker right after code; `check-map.sh` drops fences before it reads the root Map and Parent comments; the commit guard reads quotes, heredocs, command substitutions and subshell directories; plan and ship define revise, and ship asks no second approval; CI checks pull requests on every base branch; README names `jq`.
 
 ## Capabilities
 ### New Capabilities
-- `plan-gate`: how the plan approval question carries the summary, and when the plan is written inline or by the planner agent
+- `plan-gate`: how the plan approval question carries the summary, what revise does, and when the plan is written inline or by the planner agent
 - `placeholder-scan`: which lines the pre-review placeholder scan reads, what blocks and which skips pass
 ### Modified Capabilities
 - `skill-loading`: the placeholder scan joins the read-only calls that run without a prompt
 - `review-rules`: adds a requirement that a too-old shell is refused by name
 - `change-scripts`: adds a requirement that a too-old shell is refused by name
-- `workflow-guards`: adds a requirement that the commit guard names a too-old shell
+- `workflow-guards`: adds a requirement that the commit guard names a too-old shell, and makes the guard read shell quoting and heredocs
 - `directory-map`: adds a requirement on which fenced examples the link check skips
 - `pr-open`: adds requirements refusing unsquashed fixup commits and ceiling markers
 
 ## Impact
-`NOTICE`; headers of `skills/brainstorm/SKILL.md`, `skills/investigate/SKILL.md`, `skills/slop/SKILL.md`; `skills/plan/SKILL.md` steps 3 to 5; `skills/ship/SKILL.md` steps 2 and 3; new `skills/execute/scripts/placeholders.sh` and `placeholders.test.sh`, `skills/execute/SKILL.md` step 8 and `allowed-tools`; `skills/review/scripts/review-md.sh` and its test; `skills/plan/scripts/common.sh` and `scripts.test.sh`; `skills/execute/scripts/commit-guard.sh` and its test; `skills/map/scripts/check-map.sh` and its test; `skills/pr-ready/scripts/open-pr.sh` and its test; `tests/guards.test.sh`; test lists in `AGENTS.md`, `README.md`, `lefthook.yml`, `.github/workflows/ci.yml`; `README.md` script rows; `skills/pr-ready/scripts/AGENTS.md`. No dependency or config key. Estimate about 350 changed lines, one PR.
+`NOTICE`; headers of `skills/brainstorm/SKILL.md`, `skills/investigate/SKILL.md`, `skills/slop/SKILL.md`; `skills/plan/SKILL.md` steps 3 to 5; `skills/ship/SKILL.md` steps 2 and 3; new `skills/execute/scripts/placeholders.sh` and `placeholders.test.sh`, `skills/execute/SKILL.md` step 8 and `allowed-tools`; `skills/review/scripts/review-md.sh` and its test; `skills/plan/scripts/common.sh` and `scripts.test.sh`; `skills/execute/scripts/commit-guard.sh` and its test; `skills/map/scripts/check-map.sh` and its test; `skills/pr-ready/scripts/open-pr.sh` and its test; `tests/guards.test.sh`; test lists in `AGENTS.md`, `README.md`, `lefthook.yml`, `.github/workflows/ci.yml`; `README.md` script rows and Install prerequisites; `skills/pr-ready/scripts/AGENTS.md`; `.github/workflows/ci.yml` triggers. No dependency or config key. Estimate about 350 changed lines, one PR.
