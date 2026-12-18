@@ -20,8 +20,8 @@
 - [x] 4.3 Cases proving "Change script on an old shell refused" in `skills/plan/scripts/scripts.test.sh` (each change script run as `bash -c 'enable -n mapfile; . "$0" "$@"' <script> <args>` exits 127, stderr has `4.4`) and "Commit guard on an old shell" in `skills/execute/scripts/commit-guard.test.sh` (same run on a commit event exits 127, stderr has `4.4`); watch both fail, then the same probe in `skills/plan/scripts/common.sh` after the `rg` check and in `skills/execute/scripts/commit-guard.sh` after its `GIT_DIR` line (E16, E27); verify: both harnesses and shellcheck pass
 
 ## 5. Fence parsing in check-map.sh
-- [ ] 5.1 Cases in `skills/map/scripts/check-map.test.sh` proving "Tilde fence skipped", "Longer fence holds a shorter one", "Link after a closed fence checked"; verify: the harness fails on the first two
-- [ ] 5.2 `unfenced <file>` bash loop replacing the awk at `skills/map/scripts/check-map.sh:20` (E19); the existing three-backtick case still passes (E20); verify: `bash skills/map/scripts/check-map.test.sh` and shellcheck pass
+- [x] 5.1 Cases in `skills/map/scripts/check-map.test.sh` proving "Tilde fence skipped", "Longer fence holds a shorter one", "Link after a closed fence checked"; verify: the harness fails on the first two
+- [x] 5.2 `unfenced <file>` bash loop replacing the awk at `skills/map/scripts/check-map.sh:20` (E19); the existing three-backtick case still passes (E20); verify: `bash skills/map/scripts/check-map.test.sh` and shellcheck pass
 
 ## 6. Fixups and markers refused at PR open
 - [ ] 6.1 Cases in `skills/pr-ready/scripts/open-pr.test.sh` (E23) proving "Fixup commit refused", "Ponytail marker refused" (both also with `--dry-run`: no write in the gh log, branch not on the remote) and "Marker mentioned in prose opens"; marker fixtures built from split strings; verify: the harness fails on the first new case
