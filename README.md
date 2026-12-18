@@ -33,7 +33,7 @@ Each skill says what it does not do and which skill does that instead, so the mo
 | --- | --- | --- |
 | `/solo:plan` | Any change touching more than one file, or any behavior change. Writes an OpenSpec change and stops for approval | Editing code (`execute`), diagnosing a bug (`investigate`), weighing approaches still open (`brainstorm`) |
 | `/solo:execute` | A change is approved. Branches, implements task by task, runs the check, slop pass, review, atomic commits | Opening the PR (`pr-ready`) |
-| `/solo:review` | After execute, or on any diff before merge. Dispatches the reviewer with the base branch's `REVIEW.md` rules, then fixes every finding | Opening the PR (`pr-ready` calls it) |
+| `/solo:review` | After execute, or on any diff before merge. Dispatches the reviewer with the base branch's `REVIEW.md` rules, then fixes every finding. In OpenCode the reviewer runs on the other model family than your session | Opening the PR (`pr-ready` calls it) |
 | `/solo:pr-ready` | A branch is about to become a PR. Slop + review, folds fixes and specs, shows a dry run and opens the PR on your yes | Planning or implementing |
 | `/solo:ship` | A change you would otherwise babysit through each gate. Runs plan → pause → execute → pr-ready | Skipping approval: the pause stays |
 | `/solo:brainstorm` | The approach is still open: "what are our options", "should we X or Y". Three to five grounded options with cost and first failure, a recommendation and the open questions. Writes nothing | Planning the chosen option (`plan`), external sources (`research`) |
@@ -163,7 +163,7 @@ bash solo/opencode/install.sh
 The installer writes only under `~/.config/opencode` (or `$XDG_CONFIG_HOME/opencode`) and prints every path it writes:
 
 - every skill as `solo-<name>` in `skills/`, with its text adapted to OpenCode: absolute, single-quoted script paths, the question tool, subagent follow-ups by session ID. Load one with `@solo-plan`, `@solo-execute` and so on.
-- one subagent per role in `agents/solo/`: `solo/planner`, `solo/explorer`, `solo/implementer`, `solo/reviewer`, plus the raised copies (`solo/implementer-hard`, `solo/reviewer-hard`) and the larger-tier copies (`solo/implementer-opus`, `solo/implementer-fable`, `solo/planner-fable`). Each runs with its effort as the model variant. The explorer and reviewer have the edit tool denied; they can still run shell commands.
+- one subagent per role in `agents/solo/`: `solo/planner`, `solo/explorer`, `solo/implementer`, `solo/reviewer`, plus the raised copies (`solo/implementer-hard`, `solo/reviewer-hard`) the larger-tier copies (`solo/implementer-opus`, `solo/implementer-fable`, `solo/planner-fable`) and the reviewer's family copies described below. Each runs with its effort as the model variant. The explorer and reviewer have the edit tool denied; they can still run shell commands.
 - the commit guard as the server plugin `plugins/solo-commit-guard.js`. In Claude Code the guard turns on when `/solo:execute` loads; in OpenCode it is always on, and refuses only the commit execute forbids anyway: an approved change and its code committed on main or master. The plugin runs the guard with the `bash` first on `PATH`, which must be Bash 4.4 or newer; without it, or without `jq`, the guard lets every commit through.
 
 `skills/.solo` lists every path the installer wrote. A rerun deletes the ones the clone no longer has and leaves everything else alone: skills, agents and plugins you wrote yourself, also inside `agents/solo/`. A `solo-<name>` skill, an `agents/solo/` file or a `plugins/solo-*.js` with a name the installer uses but did not write stops the install with its path; move it away and rerun. Without `jq` on `PATH` the installer warns, since solo's scripts and its commit guard need it.
@@ -194,6 +194,19 @@ The agents use the efforts medium (explorer, implementer), high and xhigh (`solo
 ```
 
 A tier without a line takes the newest `claude-<tier>-<n>` model that `opencode models` lists, when exactly one provider lists it; at two providers the installer stops and names the line to add. When that provider lists the model in several regions (`eu.`, `us.`, `global.`), add a `region <prefix>` line such as `region eu`, or set `SOLO_REGION=eu` for the run: the installer then takes the newest model of that region, even when another region has a newer one, and stops naming the candidates when the region has none. Without a region it stops when the newest model is in several regions. A provider whose model IDs carry no prefix ignores the region. `haiku`, `sonnet` and `opus` are required. `fable` is optional: without a model, or when its pick would stop the installer, the Fable copies are skipped, the installer names the line to add, and plan and execute say so and stay on their usual tier.
+
+In OpenCode a review runs on the other model family than your session, so the model that wrote the code does not review it: a Claude session gets `solo/reviewer-gpt`, a GPT session gets `solo/reviewer-claude`, each with a `-hard` copy for large diffs. The session then checks each of that reviewer's findings against the code and drops the ones that do not hold, with a reason. Map the family copies with `<family>.<tier>` lines:
+
+```text
+gpt.opus    other/gpt-5
+claude.opus acme/claude-opus-4-5
+```
+
+Without a `claude.opus` line the Claude copy uses your `opus` model when it is a Claude model, else the catalog pick, skipped with a message when several providers list it. Without a `gpt.opus` line the GPT copies use your `opus` model when it is a GPT model, else they are skipped. A copy on the same model as `solo/reviewer` is skipped too, since it would only retry that model; with only Claude models mapped, that leaves `solo/reviewer` alone.
+
+The installer tells the families apart by the model ID with its provider stripped: one containing `claude` is a Claude model, one containing `gpt` a GPT model. A model whose ID names neither, such as an alias, has no family; classify it with a `<family>.<tier>` line naming it, for example `claude.opus acme/big` next to `opus acme/big`. Each agent's description names its model and family (`Runs on acme/claude-opus-5-5, claude family.`), and the review reads the family from there. The session's own family comes from its model ID in the same way; a session whose ID names neither family keeps `solo/reviewer`.
+
+When the other family's copy is missing, the review runs on `solo/reviewer`; when the copy fails with a provider or model error, it falls back to `solo/reviewer` unless that runs on the same model. The report names the model and family the review ran on, and says when no other-family review ran. The findings check runs whenever the reviewer's family differs from the session's, also when `solo/reviewer` is the one on the other family. A reviewer your `AGENTS.md` names is never swapped.
 
 Rerun `bash solo/opencode/install.sh` after a `git pull` to update. A run that cannot resolve a required tier changes nothing.
 

@@ -356,10 +356,78 @@ while IFS= read -r p; do
 done < <(rg -o -N --no-filename -r '$1' "'(/[^']*/scripts/[A-Za-z0-9_-]+\.sh)'" "$S"/solo-*/ -g '*.md' | sort -u)
 [ "$n" -gt 0 ] || fail "no quoted script paths found"
 
+case="Family copies built"
+fresh
+mkdir -p "$C"
+printf 'gpt.opus other/gpt-9\nclaude.opus acme/claude-opus-4-6\n' >"$C/solo-models"
+install 0
+[ "$(model reviewer-gpt)" = "other/gpt-9#high" ] || fail "reviewer-gpt: $(model reviewer-gpt)"
+[ "$(model reviewer-gpt-hard)" = "other/gpt-9#xhigh" ] || fail "reviewer-gpt-hard: $(model reviewer-gpt-hard)"
+[ "$(model reviewer-claude)" = "acme/claude-opus-4-6#high" ] || fail "reviewer-claude: $(model reviewer-claude)"
+[ "$(model reviewer-claude-hard)" = "acme/claude-opus-4-6#xhigh" ] || fail "reviewer-claude-hard: $(model reviewer-claude-hard)"
+rg -q '^permissions:' "$A/reviewer-gpt.md" || fail "reviewer-gpt can edit"
+echo 'opus other/gpt-9' >"$C/solo-models"
+install 0
+[ "$(model reviewer)" = "other/gpt-9#high" ] || fail "reviewer: $(model reviewer)"
+[ "$(model reviewer-claude)" = "acme/claude-opus-4-5#high" ] || fail "claude copy not picked from the catalog"
+
+case="Family copy same as the default skipped"
+for a in reviewer-gpt reviewer-gpt-hard; do [ ! -e "$A/$a.md" ] || fail "$a written on the default reviewer's model"; done
+has "$out" 'skipped solo/reviewer-gpt and solo/reviewer-gpt-hard: same model as solo/reviewer'
+fresh; install 0
+for a in reviewer-claude reviewer-claude-hard; do [ ! -e "$A/$a.md" ] || fail "$a written on the default reviewer's model"; done
+has "$out" 'skipped solo/reviewer-claude and solo/reviewer-claude-hard: same model as solo/reviewer'
+
+case="Family pick at several providers skipped"
+fresh
+mkdir -p "$C"
+echo 'opus other/gpt-9' >"$C/solo-models"
+printf '%s\n' other/claude-opus-4-5 >>"$CATALOG"
+install 0
+for a in reviewer-claude reviewer-claude-hard; do [ ! -e "$A/$a.md" ] || fail "$a picked among several providers"; done
+has "$out" 'acme/claude-opus-4-5 other/claude-opus-4-5'
+has "$out" "claude.opus <provider/model>"
+has "$out" 'skipped solo/reviewer-claude and solo/reviewer-claude-hard'
+[ -f "$A/reviewer.md" ] || fail "default reviewer not installed"
+
+case="Family pick takes the named region"
+fresh
+mkdir -p "$C"
+printf 'opus other/gpt-9\nregion eu\n' >"$C/solo-models"
+printf '%s\n' acme/eu.claude-opus-4-8 acme/us.claude-opus-5 >>"$CATALOG"
+install 0
+[ "$(model reviewer-claude)" = "acme/eu.claude-opus-4-8#high" ] || fail "reviewer-claude: $(model reviewer-claude)"
+printf 'opus other/gpt-9\nregion apac\n' >"$C/solo-models"
+install 0
+for a in reviewer-claude reviewer-claude-hard; do [ ! -e "$A/$a.md" ] || fail "$a picked outside the named region"; done
+has "$out" 'no opus model for region apac'
+has "$out" "claude.opus <provider/model>"
+
+case="Family named in the description"
+fresh
+mkdir -p "$C"
+printf 'opus other/big-1\nclaude.opus other/big-1\ngpt.opus other/gpt-9\n' >"$C/solo-models"
+install 0
+desc() { rg -m1 '^description: ' "$A/$1.md"; }
+has "$(desc reviewer)" 'Runs on other/big-1, claude family\.$'
+has "$(desc reviewer-gpt)" 'Runs on other/gpt-9, gpt family\.$'
+has "$(desc explorer)" 'Runs on acme/claude-haiku-4-5, claude family\.$'
+[ ! -e "$A/reviewer-claude.md" ] || fail "reviewer-claude written on the default reviewer's model"
+echo 'opus other/big-1' >"$C/solo-models"
+install 0
+has "$(desc reviewer)" 'Runs on other/big-1\.$'
+has "$(desc reviewer-claude)" 'Runs on acme/claude-opus-4-5, claude family\.$'
+
+case="Family without a model skipped"
+fresh; install 0
+for a in reviewer-gpt reviewer-gpt-hard; do [ ! -e "$A/$a.md" ] || fail "$a installed without a gpt model"; done
+has "$out" 'skipped solo/reviewer-gpt and solo/reviewer-gpt-hard: no gpt model for opus'
+[ -f "$A/reviewer.md" ] && [ -f "$A/reviewer-hard.md" ] || fail "the rest not installed"
+
 case="Agent named in skill text installed"
 fresh
 mkdir -p "$C"
-echo 'gpt.opus other/gpt-9' >"$C/solo-models"
+printf 'gpt.opus other/gpt-9\nclaude.opus acme/claude-opus-4-6\n' >"$C/solo-models"
 install 0
 named="$(rg -o -N --no-filename '`solo/[a-z-]+`' "$S"/solo-*/SKILL.md | tr -d '`' | sort -u)"
 [ -n "$named" ] || fail "no agent named in skill text"
