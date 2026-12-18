@@ -3,8 +3,8 @@ name: ci
 on:
   push:
     branches: [main]
+  # Every base branch: a stacked PR targets its parent's branch, not main.
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
