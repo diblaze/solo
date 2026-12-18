@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Whole pipeline in one command — solo:plan (Opus planner, Fable only on the user's yes) → pause for approval → solo:execute (implement, check, slop, review, commit) → solo:pr-ready. Use for a change that would otherwise need watching through each gate. Stops on open questions, a failing check, or an unresolved CRIT. Does not skip approval — that pause is the point.
+description: Whole pipeline in one command — solo:plan (Opus, Fable only on the user's yes) → pause for approval → solo:execute (implement, check, slop, review, commit) → solo:pr-ready. Use for a change that would otherwise need watching through each gate. Stops on open questions, a failing check, or an unresolved CRIT. Does not skip approval — that pause is the point.
 argument-hint: <what to build or change> | #<issue>
 ---
 
@@ -9,9 +9,9 @@ argument-hint: <what to build or change> | #<issue>
 Same gates, one invocation. Nothing here is a shortcut past a gate; it removes the typing between them.
 
 1. `$ARGUMENTS` may be `#n` — plan reads the issue. Bug symptom rather than a change request → `/solo:investigate` first; its plan feeds step 2.
-2. `/solo:plan $ARGUMENTS`. The planner runs once, on Opus unless you approve Fable when plan asks. Show the change path + 3-line summary + requirement names + `## Open Questions`.
-3. **Pause.** AskUserQuestion: approve / revise / drop. Open questions that change specs or tasks must be answered here; do not guess them. Revise → one SendMessage to the planner with the specific defect, then re-ask. Drop → stop, delete the change folder.
-4. On approve run `${CLAUDE_SKILL_DIR}/../plan/scripts/create-issue.sh <slug>`: it creates the tracking issue unless the proposal names one, and sets `Status: approved`. Then `/solo:execute <slug>`. That already branches, implements, runs the check, slop pass, `/solo:review`, and commits.
+2. `/solo:plan $ARGUMENTS`. Plan writes the change in the session or dispatches the planner once (plan step 3), on Opus unless you approve Fable when plan asks. Plan's own gate (plan step 5) is ship's pause: approve / revise / drop with the summary in the approve option's preview. Open questions that change specs or tasks are answered there; do not guess them. Revise and Drop happen at that gate: revise amends, revalidates and asks again; drop deletes the change folder, and ship stops.
+3. **Approved at plan's gate** → continue without asking again. Plan's approve already created the tracking issue and set `Status: approved`.
+4. `/solo:execute <slug>`. That already branches, implements, runs the check, slop pass, `/solo:review`, and commits.
 5. Stop conditions inside execute — surface, do not push through:
    - check fails after the fix attempt → show output, ask
    - reviewer CRIT you cannot resolve → show it, ask
