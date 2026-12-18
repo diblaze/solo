@@ -464,4 +464,9 @@ ci="$P/.github/workflows/ci.yml"
 rg -q '^  pull_request:' "$ci" || fail "ci.yml lacks pull_request"
 ! rg -q '^  workflow_dispatch:' "$ci" || fail "ci.yml still has workflow_dispatch"
 
+case="Stacked PR gets checks"
+# A stacked PR's base is its parent's branch; a branches filter on pull_request skips its checks.
+prb="$(awk '/^  pull_request:/ {f = 1; next} f && /^[^ ]|^  [^ ]/ {exit} f' "$ci")"
+! rg -q 'branches' <<<"$prb" || fail "ci.yml filters pull_request by base branch: $prb"
+
 echo "guards.test.sh: ok"
