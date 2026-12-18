@@ -86,6 +86,28 @@ newrepo "Valid map passes (code, root-absolute and file:line links)"
 printf '# src/\nInline `[label](path/to/file)` and [main](main.sh:1) and [root](/AGENTS.md).\n```\n[fenced](not/here.md)\n```\n' >src/AGENTS.md
 fails 0 "$CHECK"
 
+newrepo "Tilde fence skipped"
+printf '# src/\n~~~\n[fenced](not/here.md)\n~~~\n' >src/AGENTS.md
+fails 0 "$CHECK"
+
+newrepo "Longer fence holds a shorter one"
+printf '# src/\n````md\n```\n[fenced](not/here.md)\n````\n' >src/AGENTS.md
+fails 0 "$CHECK"
+
+newrepo "Link after a closed fence checked"
+printf '# src/\n  ~~~~\n[fenced](not/here.md)\n  ~~~~~\n[after](gone.md)\n' >src/AGENTS.md
+fails nonzero "$CHECK"
+rg -qF 'gone.md' "$tmp/err" && ! rg -qF 'not/here.md' "$tmp/err" || fail "stderr: $(cat "$tmp/err")"
+
+newrepo "Fenced heading inside the root Map keeps later rows"
+mkdir -p docs && printf '# docs/\n' >docs/AGENTS.md
+printf '~~~md\n## Example\n~~~\n| [docs/](docs/AGENTS.md) | docs |\n' >>AGENTS.md
+fails 0 "$CHECK"
+
+newrepo "Fenced Parent comment not checked"
+printf '<!-- Parent: ../AGENTS.md -->\n# src/\n```\n<!-- Parent: ../nope/AGENTS.md -->\n```\n' >src/AGENTS.md
+fails 0 "$CHECK"
+
 newrepo "Broken link refused (non-ASCII path)"
 mkdir -p "å" && printf '# å/\n[x](nope.md)\n' >"å/AGENTS.md"
 fails nonzero "$CHECK"

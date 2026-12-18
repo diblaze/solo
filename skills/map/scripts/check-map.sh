@@ -14,14 +14,29 @@ bad=0
 nested=() linked=""
 err() { echo "check-map.sh: $*" >&2; bad=1; }
 
+# unfenced <file>: its lines outside fenced code blocks. A fence opens on a line whose first non-blank
+# characters are three or more backticks or tildes, and closes on a line of only that character, at
+# least as long, or at the end of the file.
+open_re='^[[:space:]]*(`{3,}|~{3,})' close_re='^[[:space:]]*(`{3,}|~{3,})[[:space:]]*$'
+unfenced() {
+  local line fence=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -z "$fence" ]; then
+      if [[ "$line" =~ $open_re ]]; then fence="${BASH_REMATCH[1]}"; else printf '%s\n' "$line"; fi
+    elif [[ "$line" =~ $close_re ]] && [ "${BASH_REMATCH[1]:0:1}" = "${fence:0:1}" ] && [ ${#BASH_REMATCH[1]} -ge ${#fence} ]; then
+      fence=""
+    fi
+  done <"$1"
+}
+
 # Link targets: inline `](x)`, `](x "title")`, `](<x y>)`, reference `[id]: x`, and the Parent comment.
 targets() {
   local text
-  text="$(awk '/^[[:space:]]*```/{f=!f; next} !f' "$1" | sed 's/`[^`]*`//g')"
+  text="$(unfenced "$1" | sed 's/`[^`]*`//g')"
   rg -o -r '$1' '\]\(\s*<([^>]+)>' <<<"$text" || true
   rg -o -r '$1' '\]\(\s*([^)<\s]+)(?:\s+"[^"]*")?\s*\)' <<<"$text" || true
   rg -o -r '$1' '^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?' <<<"$text" || true
-  rg -o -r '$1' '<!-- Parent: (\S+) -->' "$1" || true
+  rg -o -r '$1' '<!-- Parent: (\S+) -->' <<<"$text" || true
 }
 
 # resolve <dir> <target>: the repo-relative path a link names, with `.`, `..` and `//` folded;
@@ -44,7 +59,8 @@ resolve() {
   [ ${#out[@]} -gt 0 ] || { echo .; return; }
   (IFS=/; echo "${out[*]}")
 }
-# section <name>: the lines from heading `## <name>` to the next `## ` heading.
+# section <name>: the lines from heading `## <name>` to the next `## ` heading; for the Map, fences go first
+# (unfenced), so a heading inside an example does not end it.
 section() { awk -v h="## $1" 'index($0, h) == 1 {p=1; print; next} p && /^## /{exit} p'; }
 
 while IFS= read -r -d '' f; do
@@ -72,7 +88,7 @@ done < <(git ls-files -z -co --exclude-standard -- AGENTS.md '*/AGENTS.md')
 
 # Coverage: every nested file needs a row in the root `## Map` section that links it.
 if [ -f AGENTS.md ]; then
-  while IFS= read -r t; do linked+="$(resolve . "$t")"$'\n'; done < <(section Map <AGENTS.md | targets /dev/stdin)
+  while IFS= read -r t; do linked+="$(resolve . "$t")"$'\n'; done < <(unfenced AGENTS.md | section Map | targets /dev/stdin)
 fi
 for f in ${nested[@]+"${nested[@]}"}; do
   rg -qxF -- "$f" <<<"$linked" || err "$f: no root Map row links it (link the file, not its directory)"
