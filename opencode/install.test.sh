@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# Offline tests for install.sh: a temp HOME per case and a fake `opencode` on PATH that prints $CATALOG.
+# Usage: bash opencode/install.test.sh
+set -euo pipefail
+R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+I="$R/opencode/install.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash\n[ "$1" = models ] && cat "$CATALOG"\n' >"$tmp/bin/opencode"
+chmod +x "$tmp/bin/opencode"
+export PATH="$tmp/bin:$PATH" CATALOG="$tmp/catalog"
+unset SOLO_REGION
+
+fail() { echo "FAIL: $case: $*" >&2; exit 1; }
+# fresh: a new empty HOME, and a catalog where provider acme lists every tier.
+fresh() {
+  HOME="$(mktemp -d "$tmp/h.XXXX")" XDG_CONFIG_HOME=""
+  export HOME XDG_CONFIG_HOME
+  C="$HOME/.config/opencode" S="$C/skills" A="$C/agents/solo"
+  printf '%s\n' acme/claude-haiku-4-5 acme/claude-sonnet-4-5 acme/claude-opus-4-5 acme/claude-fable-1-0 >"$CATALOG"
+}
+# install <want-exit>: run the installer, its output in $out.
+install() {
+  local rc=0
+  out="$(bash "$I" 2>&1)" || rc=$?
+  [ "$rc" -eq "$1" ] || fail "exit $rc, want $1: $out"
+}
+has() { rg -q -- "$2" <<<"$1" || fail "missing /$2/ in: $1"; }
+# model <agent>: the model line of an installed agent.
+model() { rg -o -r '$1' '^model: (.*)$' "$A/$1.md" || fail "no agent $1"; }
+skills=()
+for d in "$R"/skills/*/; do skills+=("$(basename "$d")"); done
+
+case="Skills installed with a solo prefix"
+fresh; install 0
+for s in "${skills[@]}"; do
+  [ -f "$S/solo-$s/SKILL.md" ] || fail "no solo-$s"
+  rg -qx "name: solo-$s" "$S/solo-$s/SKILL.md" || fail "solo-$s: name not set"
+  [ ! -d "$R/skills/$s/scripts" ] || [ -n "$(ls "$S/solo-$s/scripts")" ] || fail "solo-$s: no scripts"
+  has "$out" "wrote $S/solo-$s"
+done
+[ ! -e "$S/solo-plan/scripts/scripts.test.sh" ] || fail "test scripts installed"
+
+case="Removed skill deleted"
+mkdir -p "$S/solo-old"
+printf 'solo-old\n' >>"$S/.solo"
+install 0
+[ ! -e "$S/solo-old" ] || fail "solo-old still there"
+has "$out" "removed $S/solo-old"
+
+case="Other skills left alone"
+mkdir -p "$S/mine"
+echo mine >"$S/mine/SKILL.md"
+printf 'mine\n../x\n' >>"$S/.solo"
+install 0
+[ "$(cat "$S/mine/SKILL.md")" = mine ] || fail "user skill changed"
+
+case="Script path resolves in OpenCode"
+n=0
+while IFS= read -r p; do
+  n=$((n + 1))
+  [ -f "$p" ] || fail "installed text names a missing script: $p"
+done < <(rg -o -N --no-filename '/[^[:space:]`()]*/scripts/[A-Za-z0-9_-]+\.sh' "$S"/solo-*/ -g '*.md' | sort -u)
+[ "$n" -gt 0 ] || fail "no absolute script paths found"
+for f in "$S"/solo-*/scripts/*.sh; do
+  while IFS= read -r r; do
+    [ -d "$(dirname "$f")/$r" ] || fail "$f sources a missing $r"
+  done < <(rg -o -N '\.\./\.\./[a-z0-9-]+/scripts' "$f" || true)
+done
+
+case="Load-time read becomes a first step"
+for s in execute pr-ready; do
+  rg -qF 'First run `git status --short --branch || true` and read its output.' "$S/solo-$s/SKILL.md" || fail "$s: no first step"
+  ! rg -q '^!`' "$S/solo-$s/SKILL.md" || fail "$s: load-time command left"
+done
+
+case="Claude-only names replaced"
+left="$(rg -n -e '\$\{CLAUDE_' -e '^!`' -e 'AskUserQuestion' -e 'SendMessage' -e '\$ARGUMENTS' -e 'solo:' -g '*.md' "$S"/solo-* "$A" || true)"
+[ -z "$left" ] || fail "Claude Code names left: $left"
+has "$(cat "$S/solo-comments/SKILL.md")" 'the question tool'
+has "$(cat "$S/solo-plan/SKILL.md")" 'subagent tool with the planner.s sessionID'
+has "$(cat "$S/solo-review/SKILL.md")" "the request's arguments"
+has "$(cat "$S/solo-ship/SKILL.md")" '@solo-execute'
+has "$(cat "$S/solo-review/SKILL.md")" '`solo/reviewer`'
+
+case="Agent per role"
+for want in "explorer haiku medium" "implementer sonnet medium" "planner opus high" "reviewer opus high"; do
+  read -r role tier effort <<<"$want"
+  f="$A/$role.md"
+  [ "$(model "$role")" = "acme/claude-$tier-4-5#$effort" ] || fail "$role: $(model "$role")"
+  rg -qx 'mode: subagent' "$f" || fail "$role: not a subagent"
+  d="$(rg -m1 '^description: ' "$R/agents/$role.md")"
+  [[ "$(rg -m1 '^description: ' "$f")" == "${d:0:40}"* ]] || fail "$role: description not kept"
+  last="$(tail -1 "$R/agents/$role.md")"
+  [ "$(tail -1 "$f")" = "${last//solo:/solo-}" ] || fail "$role: prompt not kept"
+  has "$out" "wrote $f"
+done
+
+case="Raised and larger-tier copies"
+[ "$(model implementer-hard)" = "acme/claude-sonnet-4-5#high" ] || fail "implementer-hard: $(model implementer-hard)"
+[ "$(model implementer-opus)" = "acme/claude-opus-4-5#high" ] || fail "implementer-opus: $(model implementer-opus)"
+[ "$(model implementer-fable)" = "acme/claude-fable-1-0#high" ] || fail "implementer-fable: $(model implementer-fable)"
+[ "$(model reviewer-hard)" = "acme/claude-opus-4-5#xhigh" ] || fail "reviewer-hard: $(model reviewer-hard)"
+[ "$(model planner-fable)" = "acme/claude-fable-1-0#high" ] || fail "planner-fable: $(model planner-fable)"
+[ ! -e "$A/explorer-hard.md" ] || fail "explorer got a raised copy"
+
+case="Read-only role cannot edit"
+deny="$(printf 'permissions:\n  - action: edit\n    resource: "*"\n    effect: deny')"
+for a in explorer reviewer reviewer-hard; do [[ "$(cat "$A/$a.md")" == *"$deny"* ]] || fail "$a can edit"; done
+for a in implementer planner; do ! rg -q '^permissions:' "$A/$a.md" || fail "$a cannot edit"; done
+
+case="Tier mapped by the user"
+fresh
+mkdir -p "$C"
+printf '# large tier\nopus other/big-1\n' >"$C/solo-models"
+install 0
+for a in planner reviewer implementer-opus; do [[ "$(model "$a")" == other/big-1#* ]] || fail "$a: $(model "$a")"; done
+
+case="Variant pinned by the user"
+fresh
+mkdir -p "$C"
+printf 'haiku acme/claude-haiku-4-5#high\nopus other/big-1#max\n' >"$C/solo-models"
+install 0
+[ "$(model explorer)" = "acme/claude-haiku-4-5#high" ] || fail "explorer: $(model explorer)"
+for a in planner reviewer reviewer-hard implementer-opus; do [ "$(model "$a")" = "other/big-1#max" ] || fail "$a: $(model "$a")"; done
+[ "$(model implementer)" = "acme/claude-sonnet-4-5#medium" ] || fail "unpinned tier changed: $(model implementer)"
+echo 'opus other/big-1#' >"$C/solo-models"
+install 1
+has "$out" 'opus other/big-1#: '
+
+case="Default variant pinned"
+printf 'opus other/big-1#default\n' >"$C/solo-models"
+install 0
+for a in planner reviewer reviewer-hard; do [ "$(model "$a")" = "other/big-1" ] || fail "#default kept a variant on $a: $(model "$a")"; done
+[ "$(model implementer)" = "acme/claude-sonnet-4-5#medium" ] || fail "unpinned tier changed: $(model implementer)"
+
+case="Tier picked from the catalog"
+fresh
+printf '%s\n' acme/eu.claude-haiku-4-10 acme/us.claude-haiku-4-9 >>"$CATALOG"
+install 0
+[ "$(model explorer)" = "acme/eu.claude-haiku-4-10#medium" ] || fail "explorer: $(model explorer)"
+has "$out" 'haiku: acme/eu\.claude-haiku-4-10'
+
+case="Region variant picked by preference"
+fresh
+mkdir -p "$C"
+printf '%s\n' acme/eu.claude-opus-4-9 acme/global.claude-opus-4-9 acme/us.claude-opus-4-9 >>"$CATALOG"
+echo 'region eu' >"$C/solo-models"
+install 0
+[ "$(model planner)" = "acme/eu.claude-opus-4-9#high" ] || fail "planner: $(model planner)"
+rm "$C/solo-models"
+SOLO_REGION=global install 0
+[ "$(model planner)" = "acme/global.claude-opus-4-9#high" ] || fail "planner with SOLO_REGION: $(model planner)"
+
+case="Region preference applied before the newest"
+fresh
+printf '%s\n' acme/eu.claude-opus-4-8 acme/us.claude-opus-5 >>"$CATALOG"
+SOLO_REGION=eu install 0
+[ "$(model planner)" = "acme/eu.claude-opus-4-8#high" ] || fail "planner: $(model planner)"
+SOLO_REGION=apac install 1
+has "$out" 'no opus model for region apac'
+has "$out" 'acme/eu\.claude-opus-4-8'
+has "$out" 'acme/us\.claude-opus-5'
+has "$out" "opus <provider/model>"
+# A provider without region prefixes ignores the preference.
+fresh
+SOLO_REGION=eu install 0
+[ "$(model planner)" = "acme/claude-opus-4-5#high" ] || fail "planner without regions: $(model planner)"
+
+case="Region variants refused without a preference"
+fresh
+printf '%s\n' acme/eu.claude-opus-4-9 acme/global.claude-opus-4-9 acme/us.claude-opus-4-9 >>"$CATALOG"
+install 1
+has "$out" 'acme/eu\.claude-opus-4-9 acme/global\.claude-opus-4-9 acme/us\.claude-opus-4-9'
+has "$out" "region <prefix>"
+has "$out" "opus <provider/model>"
+[ ! -e "$A" ] || fail "agents written after a refusal"
+mkdir -p "$C"
+echo 'region apac' >"$C/solo-models"
+install 1
+has "$out" 'no opus model for region apac'
+
+case="Tier found at two providers refused"
+fresh
+printf '%s\n' other/eu.claude-sonnet-4-5 >>"$CATALOG"
+install 1
+has "$out" 'acme/claude-sonnet-4-5'
+has "$out" 'other/eu\.claude-sonnet-4-5'
+has "$out" "sonnet <provider/model>"
+[ ! -e "$A" ] || fail "agents written after a refusal"
+
+case="Required tier missing refused"
+fresh; install 0
+before="$(cd "$C" && find skills agents -type f -exec cksum {} + | sort)"
+printf '%s\n' acme/claude-haiku-4-5 acme/claude-sonnet-4-5 >"$CATALOG"
+install 1
+has "$out" 'no model for tier opus'
+[ "$(cd "$C" && find skills agents -type f -exec cksum {} + | sort)" = "$before" ] || fail "earlier install changed"
+
+case="Optional tier skipped"
+fresh
+printf '%s\n' acme/claude-haiku-4-5 acme/claude-sonnet-4-5 acme/claude-opus-4-5 >"$CATALOG"
+install 0
+for a in implementer-fable planner-fable; do
+  [ ! -e "$A/$a.md" ] || fail "$a installed without a model"
+  has "$out" "skipped solo/$a: no model for fable"
+done
+[ -f "$A/implementer-opus.md" ] || fail "implementer-opus missing"
+
+case="Optional tier at several providers skipped"
+fresh
+mkdir -p "$C"
+printf 'haiku acme/claude-haiku-4-5\nsonnet acme/claude-sonnet-4-5\nopus acme/claude-opus-4-5\nregion eu\n' >"$C/solo-models"
+printf '%s\n' other/claude-fable-1-0 >>"$CATALOG"
+install 0
+for a in implementer-fable planner-fable; do
+  [ ! -e "$A/$a.md" ] || fail "$a picked among several providers"
+  has "$out" "skipped solo/$a: no model for fable"
+done
+has "$out" 'acme/claude-fable-1-0 other/claude-fable-1-0'
+has "$out" "fable <provider/model>"
+[ -f "$A/planner.md" ] && [ -f "$A/implementer-opus.md" ] || fail "the rest not installed"
+printf '%s\n' acme/claude-haiku-4-5 acme/claude-sonnet-4-5 acme/claude-opus-4-5 acme/us.claude-fable-1-1 >"$CATALOG"
+install 0
+[ ! -e "$A/planner-fable.md" ] || fail "planner-fable picked outside the named region"
+has "$out" 'no fable model for region eu'
+has "$out" "fable <provider/model>"
+
+case="Old shell refused"
+fresh
+rc=0
+out="$(bash -c 'enable -n mapfile; . "$0"' "$I" 2>&1)" || rc=$?
+[ "$rc" -eq 127 ] || fail "exit $rc, want 127: $out"
+has "$out" '4\.4'
+[ ! -e "$C" ] || fail "config dir touched on an old shell"
+
+case="Missing jq warned"
+fresh
+mkdir -p "$tmp/nojq"
+IFS=: read -ra dirs <<<"$PATH"
+for d in "${dirs[@]}"; do ln -s "$d"/* "$tmp/nojq/" 2>/dev/null || true; done
+rm -f "$tmp/nojq/jq"
+PATH="$tmp/nojq" install 0
+has "$out" 'warning: jq is not on PATH'
+install 0
+! rg -q 'jq is not on PATH' <<<"$out" || fail "warned with jq on PATH"
+
+case="Same-name skill not replaced"
+fresh
+mkdir -p "$S/solo-review"
+echo mine >"$S/solo-review/SKILL.md"
+install 1
+has "$out" "$S/solo-review"
+[ "$(cat "$S/solo-review/SKILL.md")" = mine ] || fail "user's solo-review replaced"
+[ ! -e "$A" ] || fail "agents written after a refusal"
+rm -r "$S/solo-review"
+install 0
+mkdir -p "$S/solo-mine"
+echo mine >"$S/solo-mine/SKILL.md"
+install 0
+[ "$(cat "$S/solo-mine/SKILL.md")" = mine ] || fail "unlisted solo-mine touched"
+
+case="User agent in agents/solo kept"
+fresh
+mkdir -p "$A"
+echo mine >"$A/mine.md"
+install 0
+[ "$(cat "$A/mine.md")" = mine ] || fail "user agent removed"
+printf 'solo/old.md\n' >>"$S/.solo"
+echo old >"$A/old.md"
+install 0
+[ ! -e "$A/old.md" ] || fail "agent from an earlier install not removed"
+has "$out" "removed $A/old.md"
+[ "$(cat "$A/mine.md")" = mine ] || fail "user agent removed on rerun"
+
+case="Same-name agent not replaced"
+fresh
+mkdir -p "$A"
+echo mine >"$A/reviewer.md"
+install 1
+has "$out" "$A/reviewer.md"
+[ "$(cat "$A/reviewer.md")" = mine ] || fail "user's reviewer replaced"
+
+case="Manifest that is not a regular file refused"
+for kind in dir dangling device; do
+  fresh
+  mkdir -p "$S"
+  case "$kind" in
+    dir) mkdir "$S/.solo" ;;
+    dangling) ln -s "$HOME/nowhere" "$S/.solo" ;;
+    device) ln -s /dev/null "$S/.solo" ;;
+  esac
+  install 1
+  has "$out" "$S/\.solo"
+  [ ! -e "$S/solo-plan" ] && [ ! -e "$A" ] || fail "$kind: installed with a broken manifest"
+  [ ! -e "$HOME/nowhere" ] || fail "$kind: wrote through the link"
+done
+
+case="Interrupted install leaves its paths owned"
+fresh
+mkdir -p "$tmp/failmv"
+real_mv="$(command -v mv)"
+# A mv that fails on the third move into the skills directory, as an interrupted swap would.
+cat >"$tmp/failmv/mv" <<EOF
+#!/usr/bin/env bash
+case "\${*: -1}" in
+  "\$MV_TRAP"*) n=\$((\$(cat "\$MV_COUNT" 2>/dev/null || echo 0) + 1)); echo "\$n" >"\$MV_COUNT"; [ "\$n" -lt 3 ] || exit 1 ;;
+esac
+exec "$real_mv" "\$@"
+EOF
+chmod +x "$tmp/failmv/mv"
+MV_TRAP="$S/solo-" MV_COUNT="$HOME/mv-count" PATH="$tmp/failmv:$PATH" install 1
+[ -n "$(ls -d "$S"/solo-* 2>/dev/null)" ] || fail "interruption came before any skill moved"
+install 0
+[ -f "$S/solo-plan/SKILL.md" ] || fail "rerun did not finish the install"
+
+case="Spaced config path quoted"
+fresh
+export XDG_CONFIG_HOME="$HOME/my config"
+S="$XDG_CONFIG_HOME/opencode/skills"
+install 0
+span="$(rg -o -N "\`'[^\`]*/review-md\.sh' --base <ref>\`" "$S/solo-review/SKILL.md" | head -1 || true)"
+[ -n "$span" ] || fail "review-md.sh command not quoted: $(rg -n 'review-md' "$S/solo-review/SKILL.md")"
+span="${span//\`/}"
+eval "set -- ${span//<ref>/origin/main}"
+[ "$#" -eq 3 ] && [ -f "$1" ] && [ "$2" = --base ] && [ "$3" = origin/main ] || fail "argument boundaries: $# [$*]"
+n=0
+while IFS= read -r p; do
+  n=$((n + 1))
+  [ -f "$p" ] || fail "quoted path names a missing script: $p"
+done < <(rg -o -N --no-filename -r '$1' "'(/[^']*/scripts/[A-Za-z0-9_-]+\.sh)'" "$S"/solo-*/ -g '*.md' | sort -u)
+[ "$n" -gt 0 ] || fail "no quoted script paths found"
+
+echo "install.test.sh: ok"
