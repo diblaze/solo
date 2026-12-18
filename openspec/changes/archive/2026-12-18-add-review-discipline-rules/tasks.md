@@ -14,7 +14,12 @@
 - [x] 3.2 `skills/comments/SKILL.md` step 6 round cap (E7, E17); verify: `bash tests/guards.test.sh` passes
 
 ## 4. Credit
-- [x] 4.1 `NOTICE`: ub-mode entry (URL, MIT; reworded rules in `agents/reviewer.md`, `skills/investigate/SKILL.md`, `skills/tdd/SKILL.md`), the existing Han entry extended with the reworded rules in `skills/tdd/SKILL.md` and `skills/refactor/SKILL.md`, and "Copyright (c) 2026 Robert C. Martin" added to the copyright lines above the one MIT text (E10, E13, E16); verify: `rg -c 'Robert C. Martin|skills/refactor/SKILL.md' NOTICE` prints 2 or more
+- [x] 4.1 `NOTICE`: ub-mode entry (URL, MIT; reworded rules in `agents/reviewer.md`, `skills/investigate/SKILL.md`, `skills/tdd/SKILL.md`), the existing Han entry extended with the reworded rules in `skills/tdd/SKILL.md` and `skills/refactor/SKILL.md`, and the ub-mode LICENSE's copyright line added to the copyright lines above the one MIT text (E10, E13, E16); verify: `rg -c '^Copyright' NOTICE` prints 5 and `rg -c 'skills/refactor/SKILL.md' NOTICE` prints 1 or more
 
-## 5. Check
-- [x] 5.1 `lefthook run pre-push --all-files`
+## 5. Review fixes
+- [x] 5.1 Case "Cut and coverage findings need proof, not a failing input" in `tests/guards.test.sh`, watch it fail, then scope reviewer step 8 to behavioral claims (E18); verify: the harness passes
+- [x] 5.2 "Fourth round asks first" moved to comments step 1 (count before triage, every invocation), and "Out-of-scope green refused" names code outside the approved scope; watch both fail, then fix `skills/comments/SKILL.md` and `skills/tdd/SKILL.md` (E19, E20); verify: the harness passes
+- [x] 5.3 "Third fix on an untested premise refused" requires writing then testing the premise, and "Bug-fix test asserts the fix" requires the rewrite clause and a red that counts the bug's exception; watch both fail, then reword tdd §1 (E5); verify: the harness passes and mutants dropping either clause fail it
+
+## 6. Check
+- [x] 6.1 `lefthook run pre-push --all-files`

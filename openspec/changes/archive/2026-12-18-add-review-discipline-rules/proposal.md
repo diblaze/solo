@@ -9,11 +9,11 @@ The reviewer reports single lines, so a bug class is fixed one round at a time, 
 ## What Changes
 - The reviewer probes three more failure classes: outside data parsed or re-checked past its entry point, a runtime check guarding a state the types could rule out, an operation that ends differently when run twice or rerun after a crash.
 - Every reviewer finding carries an `Also at:` list of the same bug class elsewhere, from a grep.
-- The reviewer reports only findings it checked (guard outside the hunk, framework handling, concrete failing input); the rest become open questions.
+- The reviewer reports only findings it checked: a behavioral claim needs no guard outside the hunk, no framework handling and a concrete failing input; a CUT or a coverage finding needs concrete proof of redundancy or omission. The rest become open questions.
 - Investigate tests the shared premise, in one sentence, after two fixes resting on it failed the same check.
 - TDD: a bug-fix test asserts the correct behavior; green may not come from code the change does not own; a test that would pass against a no-op implementation is thrown out; a test that passes on its first run stops the loop for a diagnosis.
 - Refactor: red after a move means revert, never patch forward; no drive-by fixes; edits spreading past the target stop for a re-scope.
-- Comments stops after the third fix round on a pull request in one session and asks the user to reconsider the approach.
+- Comments counts the fix rounds right after fetching, before triage, and after the third on a pull request in one session asks the user to reconsider the approach.
 - `NOTICE` credits ub-mode and extends the Han entry with the derived rules; each derived file carries a header line.
 
 ## Capabilities
