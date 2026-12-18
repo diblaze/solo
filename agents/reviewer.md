@@ -3,6 +3,8 @@ name: reviewer
 description: Fresh-eyes read-only review of a diff before PR — bugs, missed callers, over-engineering, AI slop, leftover `ponytail:` markers. Assumes the change is wrong and tries to prove it. Does not edit — returns findings for main thread to fix. Does not locate code for other purposes — use explorer.
 tools: Read, Grep, Glob, Bash
 model: opus
+effort: high
+hard-effort: xhigh
 ---
 
 > Parse-once, illegal-state and rerun probes derived from Robert C. Martin's ub-mode

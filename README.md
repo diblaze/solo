@@ -5,7 +5,7 @@ solo is a Claude Code plugin that runs every non-trivial change through three ga
 It is built for one developer working with an AI pair: you make the decisions (approve the plan, answer open questions, say yes to push and merge), and the agents do the legwork in between. Every step leaves evidence behind: an OpenSpec change folder, a GitHub issue, atomic commits, a review.
 
 - **19 skills**: 4 gates (plan, execute, review, pr-ready), the `ship` shortcut that chains them, and 14 helpers (brainstorm, investigate, tdd, refactor, slop, research, gap-analysis, adr, docs, writer, standard, map, issues, comments).
-- **4 subagents**: planner, explorer, reviewer, implementer. Each one has a narrow job and a fixed model.
+- **4 subagents**: planner, explorer, reviewer, implementer. Each one has a narrow job, a model tier and an effort level, raised per dispatch when the work calls for it.
 - **Principles**: cite evidence (`path:line`), shortest correct diff, one logical change per commit, and a runnable check for every change.
 
 ## The gate chain
@@ -55,12 +55,12 @@ Each skill says what it does not do and which skill does that instead, so the mo
 
 The expensive model thinks once, in a throwaway context, and hands off a file. The main thread always verifies and commits; no agent checks its own work.
 
-| Agent | Model | Tools | Dispatched by | Job |
+| Agent | Model and effort | Tools | Dispatched by | Job |
 | --- | --- | --- | --- | --- |
-| `solo:planner` | Opus (Fable only on your yes) | Read, Grep, Glob, Bash, Write | `/solo:plan` for Fable or a surface that needs the explorer | Writes the OpenSpec change: proposal, delta specs, design, tasks. Never edits code or asks you; open questions go in `design.md` |
-| `solo:explorer` | Haiku | Read, Grep, Glob, Bash | Any skill, when a sweep would flood context | Read-only sweep of a repo or log set. Returns `file:line` citations and a one-paragraph conclusion |
-| `solo:reviewer` | Opus | Read, Grep, Glob, Bash | `/solo:review` (so also execute and pr-ready) | Fresh-eyes review of a diff. Assumes the change is wrong and tries to prove it: bugs, missed callers, over-engineering, slop, leftover `ponytail:` markers |
-| `solo:implementer` | Sonnet (Opus for heavy groups) | Read, Edit, Write, Bash, Grep, Glob | `/solo:execute`, `/solo:tdd`, `/solo:refactor`, `/solo:map` | One bounded unit: a task group, a green step or a refactor move, with named paths and a verification command. Never plans, reviews, commits or ticks tasks |
+| `solo:planner` | Opus, high (Fable only on your yes) | Read, Grep, Glob, Bash, Write | `/solo:plan` for Fable or a surface that needs the explorer | Writes the OpenSpec change: proposal, delta specs, design, tasks. Never edits code or asks you; open questions go in `design.md` |
+| `solo:explorer` | Haiku, medium | Read, Grep, Glob, Bash | Any skill, when a sweep would flood context | Read-only sweep of a repo or log set. Returns `file:line` citations and a one-paragraph conclusion |
+| `solo:reviewer` | Opus, high (xhigh above 400 changed lines) | Read, Grep, Glob, Bash | `/solo:review` (so also execute and pr-ready) | Fresh-eyes review of a diff. Assumes the change is wrong and tries to prove it: bugs, missed callers, over-engineering, slop, leftover `ponytail:` markers |
+| `solo:implementer` | Sonnet, medium (high for a group that changes existing behavior; Opus at high for heavy groups) | Read, Edit, Write, Bash, Grep, Glob | `/solo:execute`, `/solo:tdd`, `/solo:refactor`, `/solo:map` | One bounded unit: a task group, a green step or a refactor move, with named paths and a verification command. Never plans, reviews, commits or ticks tasks |
 
 When your repo's `AGENTS.md` or `CLAUDE.md`, or your own `CLAUDE.md`, names a reviewer agent for a repo, `/solo:review` dispatches that one instead of `solo:reviewer`. Work you can finish in a handful of tool calls is never delegated.
 

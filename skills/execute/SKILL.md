@@ -30,7 +30,7 @@ Branch state at load:
    | work | goes to |
    |---|---|
    | read-only lookup that would flood context (callers across a big repo, log grep) | `solo:explorer` (haiku) |
-   | a group that is bounded and fully specified (target paths, scenario or test, verification command), has no judgment calls left, and is not finishable in a handful of tool calls | `solo:implementer`: sonnet by default; `model: "opus"` when the group is heavy (many files, tricky logic) but still fully specified |
+   | a group that is bounded and fully specified (target paths, scenario or test, verification command), has no judgment calls left, and is not finishable in a handful of tool calls | `solo:implementer`: sonnet at medium effort by default; `effort: "high"` when the group changes how existing code behaves; `model: "opus", effort: "high"` when the group is heavy (many files, tricky logic) but still fully specified |
    | everything else: ambiguous, cross-cutting, auth/money/data-loss paths, integration; and every verification, tick, slop pass, review dispatch, commit, set-status | main thread (opus), which writes code too |
 
    Fable only after the user approves it: the request asks to run on Fable, or AskUserQuestion gets a yes; then dispatch `solo:implementer` with `model: "fable"`. No yes, no Fable. One group at a time, in this tree:
