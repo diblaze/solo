@@ -5,6 +5,7 @@
 # Writes under ${XDG_CONFIG_HOME:-$HOME/.config}/opencode, and nothing else there:
 #   skills/solo-<name>/   every skill, its text adapted to OpenCode
 #   agents/solo/<id>.md   one subagent per role, plus its raised (-hard) and extra-tier copies
+#   plugins/solo-*.js     the plugins in opencode/plugins/ (the commit guard)
 # skills/.solo lists what it wrote: an entry the clone no longer has is deleted, a solo-named path it
 # did not write is refused, and nothing else is touched.
 # Models: solo-models in that directory, one "<tier> <provider/model>[#<variant>]" line per tier (haiku,
@@ -166,14 +167,23 @@ for d in "$repo"/skills/*/; do
   new+=("solo-$s")
 done
 
+mkdir -p "$tmp/plugins"
+for p in "$repo"/opencode/plugins/solo-*.js; do
+  cp "$p" "$tmp/plugins/"
+  new+=("$(basename "$p")")
+done
 for f in "$tmp"/agents/*.md; do new+=("solo/${f##*/}"); done
 
-# at <entry>: where a manifest entry lives, an agent file or a skill directory.
-at() { if [[ "$1" == solo/* ]]; then echo "$cfg/agents/$1"; else echo "$skills/$1"; fi; }
+# at <entry>: where a manifest entry lives, an agent file, a plugin file or a skill directory.
+at() {
+  if [[ "$1" == solo/* ]]; then echo "$cfg/agents/$1"
+  elif [[ "$1" == *.js ]]; then echo "$cfg/plugins/$1"
+  else echo "$skills/$1"; fi
+}
 own=()
 if [ -f "$skills/.solo" ]; then
   while IFS= read -r e; do
-    [[ "$e" =~ ^solo(-[a-z0-9-]+|/[a-z0-9-]+\.md)$ ]] || continue
+    [[ "$e" =~ ^solo(-[a-z0-9-]+(\.js)?|/[a-z0-9-]+\.md)$ ]] || continue
     own+=("$e")
   done <"$skills/.solo"
 fi
@@ -190,9 +200,11 @@ for e in "${own[@]}"; do
   rm -rf "$(at "$e")"
   echo "removed $(at "$e")"
 done
-mkdir -p "$cfg/agents/solo"
+mkdir -p "$cfg/agents/solo" "$cfg/plugins"
 for e in "${new[@]}"; do
-  if [[ "$e" == solo/* ]]; then src="$tmp/agents/${e#solo/}"; else src="$tmp/skills/$e"; fi
+  if [[ "$e" == solo/* ]]; then src="$tmp/agents/${e#solo/}"
+  elif [[ "$e" == *.js ]]; then src="$tmp/plugins/$e"
+  else src="$tmp/skills/$e"; fi
   rm -rf "$(at "$e")"
   mv "$src" "$(at "$e")"
   echo "wrote $(at "$e")"
