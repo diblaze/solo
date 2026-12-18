@@ -14,7 +14,7 @@
 - [x] 3.2 `skills/comments/SKILL.md` step 6 round cap (E7, E17); verify: `bash tests/guards.test.sh` passes
 
 ## 4. Credit
-- [ ] 4.1 `NOTICE`: ub-mode entry (URL, MIT; reworded rules in `agents/reviewer.md`, `skills/investigate/SKILL.md`, `skills/tdd/SKILL.md`), the existing Han entry extended with the reworded rules in `skills/tdd/SKILL.md` and `skills/refactor/SKILL.md`, and "Copyright (c) 2026 Robert C. Martin" added to the copyright lines above the one MIT text (E10, E13, E16); verify: `rg -c 'Robert C. Martin|skills/refactor/SKILL.md' NOTICE` prints 2 or more
+- [x] 4.1 `NOTICE`: ub-mode entry (URL, MIT; reworded rules in `agents/reviewer.md`, `skills/investigate/SKILL.md`, `skills/tdd/SKILL.md`), the existing Han entry extended with the reworded rules in `skills/tdd/SKILL.md` and `skills/refactor/SKILL.md`, and "Copyright (c) 2026 Robert C. Martin" added to the copyright lines above the one MIT text (E10, E13, E16); verify: `rg -c 'Robert C. Martin|skills/refactor/SKILL.md' NOTICE` prints 2 or more
 
 ## 5. Check
-- [ ] 5.1 `lefthook run pre-push --all-files`
+- [x] 5.1 `lefthook run pre-push --all-files`
