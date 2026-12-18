@@ -136,7 +136,7 @@ These are hard stops, not style advice: a gate refuses to continue until each on
 
 ## Install
 
-You need `git`, `gh` (signed in), `rg`, and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`. In a Claude Code session:
+You need Bash 4.4 or newer (macOS ships 3.2 as `/bin/bash`; `brew install bash` puts a newer one first on `PATH`), `git`, `gh` (signed in), `rg`, and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`. In a Claude Code session:
 
 ```text
 /plugin marketplace add diblaze/solo

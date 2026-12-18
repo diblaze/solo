@@ -7,6 +7,7 @@
 # files (planning) passes, and so does any repo with `git config solo.allowMainCommits true`. Every other case, including any fault, exits 0 or with a non-blocking error.
 set -euo pipefail
 [ -n "${GIT_WORK_TREE:-}" ] || unset GIT_DIR
+( mapfile -d '' -t _p </dev/null && declare -A _a ) 2>/dev/null || { echo "commit-guard.sh: needs Bash 4.4 or newer (mapfile -d, declare -A), this is ${BASH_VERSION}" >&2; exit 127; }
 
 in="$(cat)"
 cmd="$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null)" || exit 0

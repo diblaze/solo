@@ -5,8 +5,10 @@
 # is read from the base ref with git show, never from the working tree, so a branch cannot
 # loosen the rules it is reviewed by.
 # Output: each file as a `== <path> ==` line, then its text; nothing when the base has none.
-# Exit 1 on an unknown ref or a base with no history in common, 2 on bad usage.
+# Exit 1 on an unknown ref or a base with no history in common, 2 on bad usage, 127 on a shell
+# older than Bash 4.4.
 set -euo pipefail
+( mapfile -d '' -t _p </dev/null && declare -A _a ) 2>/dev/null || { echo "review-md.sh: needs Bash 4.4 or newer (mapfile -d, declare -A), this is ${BASH_VERSION}" >&2; exit 127; }
 base=origin/main
 if [ "${1:-}" = --base ]; then
   base="${2:?usage: review-md.sh [--base <ref>]}"
