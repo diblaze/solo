@@ -12,15 +12,15 @@ The system SHALL, when two fixes resting on the same premise have failed the sam
 - **THEN** the premise is stated in one sentence and tested first
 
 ### Requirement: Bug-fix test asserts the correct behavior
-The system SHALL have a test for a bug fix assert the correct result, not the error or wrong value the bug produces, unless raising is the specified behavior; such a test that passes before the fix SHALL be rewritten.
+The system SHALL have a test for a bug fix assert the correct result, not the error or wrong value the bug produces, unless raising is the specified behavior; such a test that passes before the fix SHALL be rewritten. A red failure SHALL come from the code under test, the bug's own exception included, not from an import error, typo or harness problem.
 
 #### Scenario: Bug-fix test asserts the fix
 - **GIVEN** a fix for a function that throws on an empty list where it should return zero
 - **WHEN** the red test is written
-- **THEN** it asserts the zero result and fails before the fix
+- **THEN** it asserts the zero result and fails before the fix, the thrown exception counting as that red failure
 
 ### Requirement: Green stays inside the change's scope
-The system SHALL refuse a green step that edits code the change does not own, such as a shared library or another package, and SHALL instead redesign the test or defer the behavior.
+The system SHALL refuse a green step that edits code outside the approved scope, such as a shared library or another package outside it, and SHALL instead redesign the test or defer the behavior.
 
 #### Scenario: Out-of-scope green refused
 - **GIVEN** a red test whose quickest green edits a shared library outside the change
