@@ -24,9 +24,9 @@
 - [x] 5.2 `unfenced <file>` bash loop replacing the awk at `skills/map/scripts/check-map.sh:20` (E19); the existing three-backtick case still passes (E20); verify: `bash skills/map/scripts/check-map.test.sh` and shellcheck pass
 
 ## 6. Fixups and markers refused at PR open
-- [ ] 6.1 Cases in `skills/pr-ready/scripts/open-pr.test.sh` (E23) proving "Fixup commit refused", "Ponytail marker refused" (both also with `--dry-run`: no write in the gh log, branch not on the remote) and "Marker mentioned in prose opens"; marker fixtures built from split strings; verify: the harness fails on the first new case
-- [ ] 6.2 Both refusals in `skills/pr-ready/scripts/open-pr.sh` between `subjects` and `ensure_label` (E22, E24), usage comment updated; verify: `bash skills/pr-ready/scripts/open-pr.test.sh` and shellcheck pass
-- [ ] 6.3 Docs: open-pr rows in `README.md` and `skills/pr-ready/scripts/AGENTS.md`, check-map and review-md rows in `README.md`, and pr-ready sections 2 and 3 note that open-pr.sh enforces the marker and fixup rules (E21, E26); verify: `rg -n 'fixup' README.md skills/pr-ready/scripts/AGENTS.md` shows the rows
+- [x] 6.1 Cases in `skills/pr-ready/scripts/open-pr.test.sh` (E23) proving "Fixup commit refused", "Ponytail marker refused" (both also with `--dry-run`: no write in the gh log, branch not on the remote) and "Marker mentioned in prose opens"; marker fixtures built from split strings; verify: the harness fails on the first new case
+- [x] 6.2 Both refusals in `skills/pr-ready/scripts/open-pr.sh` between `subjects` and `ensure_label` (E22, E24), usage comment updated; verify: `bash skills/pr-ready/scripts/open-pr.test.sh` and shellcheck pass
+- [x] 6.3 Docs: open-pr rows in `README.md` and `skills/pr-ready/scripts/AGENTS.md`, check-map and review-md rows in `README.md`, and pr-ready sections 2 and 3 note that open-pr.sh enforces the marker and fixup rules (E21, E26); verify: `rg -n 'fixup' README.md skills/pr-ready/scripts/AGENTS.md` shows the rows
 
 ## 7. Check
-- [ ] 7.1 `lefthook run pre-push --all-files`
+- [x] 7.1 `lefthook run pre-push --all-files`
