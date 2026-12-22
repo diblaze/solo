@@ -11,13 +11,13 @@ Script tests live in `skills/review/scripts/editors.test.sh`: throwaway repos an
 - [x] 1.6 Register the test in `lefthook.yml` (both hooks), `.github/workflows/ci.yml`, `AGENTS.md` and the README test list; add the script's README row; verify: `rg -l editors.test.sh lefthook.yml .github/workflows/ci.yml AGENTS.md README.md` lists all four
 
 ## 2. Route and verify the review by its editors
-- [ ] 2.1 Failing `route` tests in `editors.test.sh`, run against agent files written by `opencode/install.sh`: "GPT edits get a Claude reviewer", "Claude edits get a GPT reviewer" (with `--hard`), "Aliased editor model classified", "Mixed editors disclosed", "Unknown editor asks first", "Other-family reviewer unavailable", "No distinct fallback", "Family read from the agent description"
-- [ ] 2.2 Failing `verify` tests in `editors.test.sh`: "Independent review verified", "Reviewer ran on another model than its agent names", "Failed or empty review not counted", "Unverifiable reviewer not counted as independent", "Fallback reports its family"
-- [ ] 2.3 Replace the session-based guard cases (E12) with "Named reviewer not swapped", "Claude Code keeps its reviewer" and "Unapproved overlap stops the gate" (execute, pr-ready and ship stop on `not independent` without `(approved)`; review asks before it dispatches)
-- [ ] 2.4 Add `route` and `verify` to `skills/review/scripts/editors.sh` (E6, E7, E10, E11); verify: `bash skills/review/scripts/editors.test.sh`
-- [ ] 2.5 Rewrite steps 3, 4 and 6 of `skills/review/SKILL.md` to call them, keeping the named reviewer, the 400-line effort rule and the Claude Code path, and taking the session's family for step 4 from `verify`; add the stop to `skills/execute/SKILL.md`, `skills/pr-ready/SKILL.md` and `skills/ship/SKILL.md` (E1, E5); verify: `bash tests/guards.test.sh`
-- [ ] 2.6 Update the README OpenCode section (editors decide, when it asks, evidence is local, aliases need a family line) and the review row of `skills/AGENTS.md`; verify: `rg -n 'other model family than your session' README.md` finds nothing
+- [x] 2.1 Failing `route` tests in `editors.test.sh`, run against agent files written by `opencode/install.sh`: "GPT edits get a Claude reviewer", "Claude edits get a GPT reviewer" (with `--hard`), "Aliased editor model classified", "Mixed editors disclosed", "Unknown editor asks first", "Other-family reviewer unavailable", "No distinct fallback", "Family read from the agent description"
+- [x] 2.2 Failing `verify` tests in `editors.test.sh`: "Independent review verified", "Reviewer ran on another model than its agent names", "Failed or empty review not counted", "Unverifiable reviewer not counted as independent", "Fallback reports its family"
+- [x] 2.3 Replace the session-based guard cases (E12) with "Named reviewer not swapped", "Claude Code keeps its reviewer" and "Unapproved overlap stops the gate" (execute, pr-ready and ship stop on `not independent` without `(approved)`; review asks before it dispatches)
+- [x] 2.4 Add `route` and `verify` to `skills/review/scripts/editors.sh` (E6, E7, E10, E11); verify: `bash skills/review/scripts/editors.test.sh`
+- [x] 2.5 Rewrite steps 3, 4 and 6 of `skills/review/SKILL.md` to call them, keeping the named reviewer, the 400-line effort rule and the Claude Code path, and taking the session's family for step 4 from `verify`; add the stop to `skills/execute/SKILL.md`, `skills/pr-ready/SKILL.md` and `skills/ship/SKILL.md` (E1, E5); verify: `bash tests/guards.test.sh`
+- [x] 2.6 Update the README OpenCode section (editors decide, when it asks, evidence is local, aliases need a family line) and the review row of `skills/AGENTS.md`; verify: `rg -n 'other model family than your session' README.md` finds nothing
 
 ## 3. Check
-- [ ] 3.1 `lefthook run pre-push --all-files`
-- [ ] 3.2 Smoke test with an isolated installation and existing logins: a Claude session with a GPT implementer gets Claude (default or family copy), and a GPT session with a Claude implementer gets GPT; both end in a `verify` that reports independent
+- [x] 3.1 `lefthook run pre-push --all-files`
+- [x] 3.2 Smoke test with an isolated installation and existing logins: a Claude session with a GPT implementer gets Claude (default or family copy), and a GPT session with a Claude implementer gets GPT; both end in a `verify` that reports independent
