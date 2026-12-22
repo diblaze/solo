@@ -70,6 +70,10 @@ for f in "$S"/solo-*/scripts/*.sh; do
   done < <(rg -o -N '\.\./\.\./[a-z0-9-]+/scripts' "$f" || true)
 done
 
+case="Inline planner format resolves in OpenCode"
+planner="$(rg -o -r '$1' "'([^']*/planner\.md)'" "$S/solo-plan/SKILL.md" || true)"
+[[ "$planner" -ef "$A/planner.md" ]] || fail "wrong planner path: $planner"
+
 case="Load-time read becomes a first step"
 for s in execute pr-ready; do
   rg -qF 'First run `git status --short --branch || true` and read its output.' "$S/solo-$s/SKILL.md" || fail "$s: no first step"
@@ -433,5 +437,52 @@ named="$(rg -o -N --no-filename '`solo/[a-z-]+`' "$S"/solo-*/SKILL.md | tr -d '`
 [ -n "$named" ] || fail "no agent named in skill text"
 for a in $named; do [ -f "$C/agents/$a.md" ] || fail "skill text names $a, which is not installed"; done
 rg -qxF 'solo/planner-fable' <<<"$named" || fail "planner-fable not named"
+
+case="Agent built for a route"
+fresh
+mkdir -p "$C"
+printf 'region eu\nsonnet acme/claude-sonnet-4-5\nclaude.small other/Tiny.1#high\n' >"$C/base"
+cp "$C/base" "$C/solo-models"
+echo 'route implementer light other/gpt-mini#low' >>"$C/solo-models"
+echo 'route explorer ui-test other/Tiny.1#default ask' >>"$C/solo-models"
+install 0
+has "$(desc implementer-other-gpt-mini-low)" 'Runs on other/gpt-mini, gpt family\.$'
+[ "$(model implementer-other-gpt-mini-low)" = other/gpt-mini#low ] || fail "wrong variant"
+has "$out" "wrote $A/implementer-other-gpt-mini-low.md"
+cmp <(sed '/^description: /d; /^model: /d' "$A/implementer.md") \
+    <(sed '/^description: /d; /^model: /d' "$A/implementer-other-gpt-mini-low.md") || fail "role changed"
+has "$(desc explorer-other-tiny-1-default)" 'Runs on other/Tiny\.1, claude family\.$'
+[ "$(model explorer-other-tiny-1-default)" = other/Tiny.1 ] || fail "default kept a variant"
+[[ "$(cat "$A/explorer-other-tiny-1-default.md")" == *"$deny"* ]] || fail "routed explorer can edit"
+
+case="Route reuses a matching agent"
+before="$(rg '^solo/' "$S/.solo")"
+printf 'route implementer normal other/gpt-mini#low\nroute implementer hard acme/claude-sonnet-4-5#high\n' >>"$C/solo-models"
+install 0
+[ "$(rg '^solo/' "$S/.solo")" = "$before" ] || fail "duplicate agent"
+
+case="Malformed route refused"
+before="$(cd "$C" && find skills agents plugins -type f -exec cksum {} + | sort)"
+for bad in 'unknown normal p/m#low' 'planner normal p/m' 'planner normal p/m#low ask extra' \
+           'explorer Ui p/m#low' 'reviewer light p/m#low' 'implementer heavy p/m#low typo'; do
+  printf '# preferences\nroute %s\n' "$bad" >"$C/solo-models"
+  install 1
+  has "$out" "route $bad"
+  [ "$(cd "$C" && find skills agents plugins -type f -exec cksum {} + | sort)" = "$before" ] || fail "earlier install changed"
+done
+
+case="Route name collision refused"
+printf 'route planner normal p/a.b#high\nroute planner heavy p/a-b#high' >"$C/solo-models"
+install 1
+has "$out" 'p/a\.b#high'
+has "$out" 'p/a-b#high'
+[ "$(cd "$C" && find skills agents plugins -type f -exec cksum {} + | sort)" = "$before" ] || fail "earlier install changed"
+
+case="Install without routes unchanged"
+cp "$C/base" "$C/solo-models"
+install 0
+expected="$(printf 'solo/%s.md\n' explorer implementer{,-hard,-opus,-fable} planner{,-fable} reviewer{,-hard} | sort)"
+[ "$(rg '^solo/' "$S/.solo" | sort)" = "$expected" ] || fail "agent list changed"
+[ ! -e "$A/implementer-other-gpt-mini-low.md" ] && [ ! -e "$A/explorer-other-tiny-1-default.md" ] || fail "stale route"
 
 echo "install.test.sh: ok"

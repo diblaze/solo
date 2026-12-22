@@ -197,6 +197,21 @@ The agents use the efforts medium (explorer, implementer), high and xhigh (`solo
 
 A tier without a line takes the newest `claude-<tier>-<n>` model that `opencode models` lists, when exactly one provider lists it; at two providers the installer stops and names the line to add. When that provider lists the model in several regions (`eu.`, `us.`, `global.`), add a `region <prefix>` line such as `region eu`, or set `SOLO_REGION=eu` for the run: the installer then takes the newest model of that region, even when another region has a newer one, and stops naming the candidates when the region has none. Without a region it stops when the newest model is in several regions. A provider whose model IDs carry no prefix ignores the region. `haiku`, `sonnet` and `opus` are required. `fable` is optional: without a model, or when its pick would stop the installer, the Fable copies are skipped, the installer names the line to add, and plan and execute say so and stay on their usual tier.
 
+To prefer a model for specific work, add `route <role> <context> <provider/model>#<variant> [ask]` lines to `solo-models` in preference order. For example, with placeholder providers:
+
+```text
+route implementer light other/gpt-mini#low
+route implementer light acme/small-model#default
+route planner ui acme/big#high ask
+route reviewer hard other/gpt-large#high
+```
+
+For `explorer`, `planner` and `implementer`, the context is `light`, `normal`, `hard`, `heavy` or a task label matching `[a-z][a-z0-9-]*`. A matching label takes priority over the level. `reviewer` accepts only `normal` (up to 400 changed lines) or `hard`. Without a matching route, Solo uses the usual tier.
+
+The variant is required. Use `#default` for the model's own default. A route authorizes dispatch unless you add `ask` to require approval first. Solo always asks for a model whose ID contains `fable` or matches the `fable` line.
+
+Rerun the installer after changing routes. It reuses an agent with the same role, model and variant, or creates `solo/<role>-<provider>-<model>-<variant>` in lowercase with other characters replaced by `-`, such as `solo/implementer-other-gpt-mini-low`. Removing a route removes its agent on reinstall if no other line needs it.
+
 OpenCode picks reviewers from the models that edited the branch, including delegated work and inline fixes. GPT edits get a Claude reviewer, Claude edits get a GPT reviewer. Diffs over 400 changed lines use the `-hard` copies. A reviewer named for your repo always takes precedence. Map the family copies with `<family>.<tier>` lines:
 
 ```text
