@@ -18,11 +18,12 @@ id=${3#/api/session/}
 id=${id%%/*}
 [[ $id != ses_offline ]] || exit 1
 case "$id" in
-  ses_review|ses_overlap|ses_failed|ses_blank|ses_nocheck|ses_foreign|ses_named*|ses_format|ses_checked)
+  ses_review|ses_routed|ses_overlap|ses_failed|ses_blank|ses_nocheck|ses_foreign|ses_named*|ses_format|ses_checked)
     agent=solo/reviewer
     parent=ses_parent outcome=succeeded model=opus
     text=$'No findings.\nChecked: full diff'
     case "$id" in
+      ses_routed) agent=solo/reviewer-p-claude-small-medium; model=claude-small ;;
       ses_overlap) model=gpt-review ;;
       ses_foreign) parent=ses_other ;;
       ses_failed) outcome=failed ;;
@@ -272,6 +273,61 @@ sed -i 's/^opus p\/gpt-review/opus p\/opus/' "$cfg/solo-models"
 bash "$root/opencode/install.sh" >/dev/null
 route
 field '.reviewers == ["solo/reviewer"] and .ask == false'
+case="Reviewer preference of the independent family"
+printf '%s\n' 'route reviewer normal p/gpt-small#medium' 'route reviewer normal p/claude-small#medium' >>"$cfg/solo-models"
+bash "$root/opencode/install.sh" >/dev/null
+route
+field '.reviewers == ["solo/reviewer-p-claude-small-medium"] and .ask == false'
+field '.candidates[0] | .context == "normal" and .position == 2 and .skipped == ["p/gpt-small"]'
+route --hard
+field '.reviewers == ["solo/reviewer-hard"] and .ask == false'
+verify ses_routed solo/reviewer-p-claude-small-medium
+field '.status == "independent" and .models == ["p/claude-small"]'
+verify ses_routed solo/reviewer
+field '.status == "no review ran"'
+case="Guarded reviewer asks first"
+cat >>"$cfg/solo-models" <<'MODELS'
+route reviewer hard p/claude-fable#high
+route reviewer normal p/claude-small#high
+route reviewer normal p/claude-next#default ask
+MODELS
+bash "$root/opencode/install.sh" >/dev/null
+route --hard
+field '.ask and .overlap == [] and .consent == ["solo/reviewer-p-claude-fable-high"] and .reviewers == .consent'
+route --hard --failed solo/reviewer-p-claude-fable-high
+field '.reviewers == ["solo/reviewer-hard"] and .consent == [] and (.ask | not)'
+echo 'fable p/opus#high' >>"$cfg/solo-models"
+route --hard --failed solo/reviewer-p-claude-fable-high
+field '.ask and .consent == ["solo/reviewer-hard"]'
+sed -i '/^fable /d' "$cfg/solo-models"
+case="Failed reviewer preferences tried in order"
+first=solo/reviewer-p-claude-small-medium
+second=solo/reviewer-p-claude-next-default
+route --failed "$first"
+field '.reviewers == ["solo/reviewer-p-claude-next-default"] and .ask and .consent == .reviewers'
+route --failed "$first" --failed "$second"
+field '.reviewers == ["solo/reviewer"] and (.ask | not)'
+field '.candidates[0].skipped == ["p/gpt-small","p/claude-small","p/claude-small","p/claude-next"]'
+route --failed "$first" --failed "$second" --failed solo/reviewer
+field '.reviewers == [] and .status == "no review ran"'
+sed -i 's/^opus p\/opus/opus p\/gpt-review/' "$cfg/solo-models"
+bash "$root/opencode/install.sh" >/dev/null
+script="$root/skills/review/scripts/editors.sh" route --failed "$first" --failed "$second"
+field '.reviewers == ["solo/reviewer-claude"] and (.ask | not)'
+route --failed "$first" --failed "$second" --failed solo/reviewer-claude
+field '.reviewers == ["solo/reviewer"] and .ask and .overlap == ["gpt"]'
+echo mixed >>file
+record ses_parent
+route --failed "$first"
+field '(.reviewers | sort) == ["solo/reviewer-p-claude-next-default","solo/reviewer-p-gpt-small-medium"] and .ask and .consent == ["solo/reviewer-p-claude-next-default"]'
+fresh missing ses_child
+rm "$cfg/agents/$first.md"
+sed -i 's/, claude family\././' "$cfg/agents/solo/reviewer-p-claude-small-high.md"
+route
+field '.reviewers == ["solo/reviewer-p-claude-next-default"] and .ask'
+sed -i 's/^opus p\/gpt-review/opus p\/opus/' "$cfg/solo-models"
+sed -i '/^route /d' "$cfg/solo-models"
+bash "$root/opencode/install.sh" >/dev/null
 case="Fallback reports its family"
 verify ses_review
 expect p/opus

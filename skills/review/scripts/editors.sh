@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: editors.sh record <base> <session|unknown>
-#        editors.sh route <base> [--hard] [--failed <agent>]
+#        editors.sh route <base> [--hard] [--failed <agent>]...
 #        editors.sh verify <base> <reviewer-session> <expected-agent>
 set -euo pipefail
 
@@ -18,13 +18,14 @@ case $op in
     [[ $session =~ ^ses_[A-Za-z0-9_-]+$ || ($op == record && $session == unknown) ]] || die "invalid session ID" ;;
   route)
     [[ $# -ge 2 ]] || die "missing base"
+    dir="$(cd "$(dirname "$0")" && pwd)"
     shift 2
     while (( $# )); do
       case $1 in
         --hard) hard=-hard ;;
         --failed)
-          [[ ${2:-} =~ ^solo/reviewer(-claude|-gpt)?(-hard)?$ ]] || die "invalid failed reviewer"
-          failed=$2; shift ;;
+          [[ ${2:-} =~ ^solo/reviewer(-[a-z0-9-]+)?$ ]] || die "invalid failed reviewer"
+          failed+="$2 "; shift ;;
         *) die "unknown option: $1" ;;
       esac
       shift
@@ -199,6 +200,7 @@ jq -cs --rawfile aliases "$aliases" "$family"'
 ' "$tmp/state" >"$tmp/editors"
 
 if [[ $op == route ]]; then
+  bash "$dir/../../plan/scripts/routes.sh" list reviewer >"$tmp/routes"
   # Read only the installed description, not a family inferred from the agent name.
   for suffix in "" -claude -gpt; do
     agent="solo/reviewer$suffix$hard"
@@ -211,22 +213,30 @@ if [[ $op == route ]]; then
     fi
     jq -cn --arg agent "$agent" --arg model "$model" --arg family "$fam" '{$agent,$model,$family}'
   done >"$tmp/agents"
-  jq -c --slurpfile agents "$tmp/agents" --arg hard "$hard" --arg failed "$failed" '
-    INDEX($agents[]; .agent) as $installed
+  jq -c --slurpfile agents "$tmp/agents" --slurpfile routes "$tmp/routes" \
+    --arg hard "$hard" --arg failed "$failed" --rawfile aliases "$aliases" '
+    (if $hard == "" then "normal" else "hard" end) as $context
+    | [$routes[] | select(.context == $context)] as $prefs
+    | INDEX(($routes[], $agents[]) | select(.agent); .agent) as $installed
+    | [$failed | scan("\\S+") | $installed[.].model // ""] as $blocked
+    | def available: .model as $model | .agent and ($blocked == [] or
+        ($model != "" and all($blocked[]; . != "" and . != $model)));
+      (first($aliases | split("\n")[] | [scan("\\S+")]
+        | select(.[0] == "fable" and .[1]) | .[1] | split("#")[0]) // null) as $fable
     | $installed["solo/reviewer" + $hard] as $default
     | (.editorFamilies | map(if . == "claude" then "gpt" else "claude" end)) as $want
     | .candidates = ([(if $want == [] then [""] else $want end)[] as $f
-       | $installed["solo/reviewer-" + $f + $hard] as $copy
-       | if $copy and $copy.agent != $failed then $copy else $default end
-       | select(. and .agent != $failed)
-       | select($failed == "" or (.model != "" and $installed[$failed].model != .model and
-                 ($installed[$failed].model // "") != ""))]
-      | unique_by(if .model == "" then .agent else .model end))
+       | first((($prefs | to_entries[] | select(.value.family == $f) | .value + {position:(.key + 1)}),
+                $installed["solo/reviewer-" + $f + $hard], $default) | select(available))
+       | if $prefs != [] then .context = $context
+           | .skipped = [$prefs[:(if .position then .position - 1 else null end)][].model] else . end]
+      | sort_by(.position == null) | unique_by(if .model == "" then .agent else .model end))
     | .reviewers = [.candidates[].agent]
+    | .consent = [.candidates[] | select(.ask or .model == $fable or (.model | test("fable"; "i"))) | .agent]
     | [.candidates[].family] as $got
     | .missing = ($want - $got)
     | .overlap = (.editorFamilies - (.editorFamilies - $got))
-    | .ask = (.gap or .overlap != [] or ($got | index("unknown") != null) or .missing != [])
+    | .ask = (.consent != [] or .gap or .overlap != [] or ($got | index("unknown") != null) or .missing != [])
     | if .reviewers == [] then .status = "no review ran" | .reason = ([.reason // empty, "no distinct installed reviewer"] | join("; "))
       else . end
   ' "$tmp/editors"
