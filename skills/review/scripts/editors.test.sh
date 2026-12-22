@@ -7,6 +7,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export PATH="$tmp:$PATH" XDG_CONFIG_HOME="$tmp/config" OPENCODE_SESSION_ID=ses_delegate
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_COMMITTER_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_EMAIL=test@example.invalid
 mkdir -p "$XDG_CONFIG_HOME/opencode"
 cd "$tmp"
 cat >opencode <<'STUB'
