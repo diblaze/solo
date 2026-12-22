@@ -23,6 +23,7 @@ Generate options. Do not pick one and elaborate it: that is planning, and it hap
 Read before you generate: an option that ignores what the repo already has is noise. Look for an existing helper, pattern or dependency that covers part of the need, the conventions of the surrounding code, and what the repo's `AGENTS.md` says about the area. Cite `path:line` with the snippet when an option leans on something that exists.
 
 Wide surface → one `solo:explorer` dispatch per angle, in parallel, not one per file.
+OpenCode only: before each dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries).
 
 ## Evidence
 Code is authoritative on current behavior and stands on one citation. An option that rests on an external fact (a library's limits, a vendor's behavior) names it as an open question for `/solo:research`; the landscape does not weigh sources. Could not look → say so on the option it weakens, as its last line: `Unverified: <what>, because <why>`.

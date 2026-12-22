@@ -22,6 +22,7 @@ Gather `E1..En`. Each = `path:line` + verbatim snippet or log line + relevance. 
 - recent change (`git log -p --since` on touched files; read the diff, not just blame)
 - test coverage (what test would have caught it; "none exists" is evidence)
 Big sweep → delegate to `solo:explorer`, one angle per dispatch, run in parallel. Record negatives: "searched X for Y, nothing".
+OpenCode only: before each dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries).
 
 ## 2. Root cause
 One to three sentences, citing E#. Symptom-as-cause check: if the chain from symptom to cause is one hop, keep tracing.
