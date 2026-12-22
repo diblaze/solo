@@ -7,7 +7,12 @@ How a review in OpenCode picks a reviewer from another model family than the ses
 ## Requirements
 
 ### Requirement: Fallback when the other family is unavailable
-The system SHALL fall back to the default reviewer when the other family's copy is not installed, or when it fails with a provider or model error and the default reviewer runs on another model, and SHALL report the model and family the review ran on and whether an other-family review ran. The family SHALL be read from the agent description when picking and from the reviewer's session when reporting.
+The system SHALL try the other family's reviewer preferences in order, then its family copy, then the default reviewer, passing over one that is not installed and, after a provider or model error, every reviewer on a model that failed, and SHALL report the model and family the review ran on and whether an other-family review ran. The family SHALL be read from the agent description when picking and from the reviewer's session when reporting.
+
+#### Scenario: Failed reviewer preferences tried in order
+- **GIVEN** GPT-only edits, two Claude reviewer preferences on different models, and a default reviewer on a third model
+- **WHEN** the first fails with a provider error, and then the second does
+- **THEN** the second is picked after the first, the default reviewer after both, and no failed model is tried again
 
 #### Scenario: Other-family reviewer unavailable
 - **GIVEN** an OpenCode session whose other-family reviewer copy is not installed, or returns a provider or model error

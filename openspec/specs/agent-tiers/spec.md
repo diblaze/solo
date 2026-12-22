@@ -7,7 +7,7 @@ The model tier and reasoning effort each solo role runs at in Claude Code and Op
 ## Requirements
 
 ### Requirement: Each role runs at its tier
-The system SHALL run the explorer at the small tier with medium effort, the implementer at the middle tier with medium effort, and the planner and the reviewer at the large tier with high effort, whenever a skill dispatches them without a raise.
+The system SHALL run the explorer at the small tier with medium effort, the implementer at the middle tier with medium effort, and the planner and the reviewer at the large tier with high effort, whenever a skill dispatches them without a raise and, in OpenCode, no configured model preference applies.
 
 #### Scenario: Role runs at its tier
 - **GIVEN** a fresh install in either harness
@@ -15,7 +15,7 @@ The system SHALL run the explorer at the small tier with medium effort, the impl
 - **THEN** each runs at its tier and effort: explorer small and medium, implementer middle and medium, planner and reviewer large and high
 
 ### Requirement: Implementer raised by the task group
-The system SHALL dispatch the implementer at high effort for a task group that changes the behavior of existing code, and at the large tier with high effort for a task group that is heavy but still fully specified.
+The system SHALL, unless a configured model preference applies in OpenCode, dispatch the implementer at high effort for a task group that changes the behavior of existing code, and at the large tier with high effort for a task group that is heavy but still fully specified.
 
 #### Scenario: Behavior fix raises the implementer
 - **GIVEN** an approved change whose task group changes how existing code behaves
@@ -51,7 +51,7 @@ The system SHALL dispatch the reviewer at xhigh effort when the diff under revie
 - **THEN** the reviewer runs at xhigh effort
 
 ### Requirement: Largest tier only on the user's yes
-The system SHALL run the planner or the implementer on the largest tier only after the user approves it, and SHALL say so and keep the role's usual tier when that tier is not installed.
+The system SHALL run any role on the largest tier only after the user approves it, also when a configured model preference names it, and SHALL say so and keep the role's usual choice when that tier is not installed.
 
 #### Scenario: Fable approved but not installed
 - **GIVEN** an OpenCode install with no model for the largest tier
