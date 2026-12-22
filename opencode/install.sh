@@ -52,6 +52,7 @@ adapt() {
   # Script paths are single-quoted, so a config path with a space stays one argument.
   d="$(printf '%s' "$skills" | sed "s/'/'\\\\''/g; s/[\\|&]/\\\\&/g")"
   sed -E \
+    -e 's|(`\$\{CLAUDE_SKILL_DIR\}/\.\./\.\./agents/)planner\.md`|\1solo/planner.md`|g' \
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/\\.\\./([a-z0-9-]+)/([A-Za-z0-9_./-]*)|'$d/solo-\\1/\\2'|g" \
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/([A-Za-z0-9_./-]*)|'$d/solo-$s/\\1'|g" \
     -e 's|^!`(.*)`$|First run `\1` and read its output.|' \
@@ -128,29 +129,40 @@ model_of() {
   m="${tier[$1]}"
 }
 
-# family_of <model> <tier>: the family whose "<family>.<tier>" line names the model, else claude or gpt
-# when the model ID without its provider contains that name, else nothing.
+# family_of <model> [tier]: routes take aliases from any tier. Conflicting aliases mean unknown.
 family_of() {
-  local f l
-  for f in claude gpt; do
-    l=""
-    [ ! -f "$models" ] || l="$(awk -v k="$f.$2" '$1 == k {print $2; exit}' "$models")"
-    [ "${l%%#*}" != "${1%%#*}" ] || { echo "$f"; return; }
-  done
+  local f alias
+  if [ -f "$models" ]; then
+    alias="$(awk -v t="${2:-}" -v id="${1%%#*}" '
+      $1 ~ /^(claude|gpt)\.[^.]+$/ {
+        split($1, a, "[.]")
+        if (t && (a[2] != t || seen[$1]++)) next
+        sub(/#.*/, "", $2)
+        if ($2 == id) found[a[1]] = 1
+      }
+      END {
+        if (!t && found["claude"] && found["gpt"]) print "unknown"
+        else if (found["claude"]) print "claude"
+        else if (found["gpt"]) print "gpt"
+      }' "$models")"
+    [ "$alias" != unknown ] || return 0
+    [ -z "$alias" ] || { echo "$alias"; return; }
+  fi
   for f in claude gpt; do [[ "${1#*/}" != *"$f"* ]] || { echo "$f"; return; }; done
 }
 
+declare -A built=()
 # agent <src> <id> <model> <effort> [family]: writes the OpenCode subagent, its variant the model's pinned
 # one, else the effort, its description naming the model and family; roles without Edit or Write cannot edit.
 agent() {
   local tools; tools="$(fm "$1" tools)"
+  built[$2]="$3"
+  [[ "$3" == *"#"* ]] || built[$2]="$3#$4"
   {
     echo ---
     echo "description: $(fm "$1" description | adapt) Runs on ${3%%#*}${5:+, $5 family}."
     echo "mode: subagent"
-    if [[ "$3" == *"#default" ]]; then echo "model: ${3%#default}"
-    elif [[ "$3" == *"#"* ]]; then echo "model: $3"
-    else echo "model: $3#$4"; fi
+    echo "model: ${built[$2]%#default}"
     [[ "$tools" =~ (^|[ ,])(Edit|Write)(,|$) ]] || printf 'permissions:\n  - action: edit\n    resource: "*"\n    effect: deny\n'
     echo ---
     body "$1" | adapt
@@ -184,6 +196,25 @@ for f in "$repo"/agents/*.md; do
     else echo "skipped solo/$role-$t: no model for $t"; fi
   done
 done
+
+if [ -f "$models" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    read -r key role context m consent extra <<<"$line"
+    [ "$key" = route ] || continue
+    [[ "$role" =~ ^(planner|explorer|implementer|reviewer)$ &&
+       "$context" =~ ^[a-z][a-z0-9-]*$ &&
+       ( "$role" != reviewer || "$context" =~ ^(normal|hard)$ ) &&
+       "$m" =~ ^[^/#]+/[^#]+#[A-Za-z0-9_-]+$ &&
+       ( -z "$consent" || "$consent" = ask ) && -z "$extra" ]] || die "$models: malformed route: $line"
+    for id in "${!built[@]}"; do
+      [[ "${id%%-*}" != "$role" || "${built[$id]}" != "$m" ]] || continue 2
+    done
+    id="${m,,}"
+    id="$role-${id//[^a-z0-9]/-}"
+    [ -z "${built[$id]:-}" ] || die "$models: solo/$id names both ${built[$id]} and $m"
+    agent "$repo/agents/$role.md" "$id" "$m" "" "$(family_of "$m")"
+  done <"$models"
+fi
 
 new=()
 for d in "$repo"/skills/*/; do
