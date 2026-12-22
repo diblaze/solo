@@ -23,6 +23,8 @@ Take this lane when all of these hold: one commit ahead of base, no `openspec/ch
 Any condition fails → leave the lane and run sections 1 to 6.
 
 ## 1. Slop pass (own code only)
+OpenCode only: before any edits, `git fetch origin <base>` if available (strip `origin/`), then `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> unknown`. After inline edits and before delegating, run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> "$OPENCODE_SESSION_ID"`. No parent edits from dispatch through recording. For every child (even read-only or blocked), wait for completion, not the background tool's return, then run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> <child-sessionID>`.
+
 Invoke `/solo:slop` — scope = `git diff --name-only <base>...HEAD`. Placeholder branches, bare `test.skip` and `.only` are blockers, not notes.
 
 ## 2. Review pass

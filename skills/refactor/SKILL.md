@@ -12,6 +12,8 @@ argument-hint: <path or symbol to restructure>
 Behavior stays identical. If behavior changes, it is not a refactor — stop and go through `/solo:plan`.
 
 ## 1. Safety net first
+OpenCode only: before the first edit, `git fetch origin <base>` if available (change or repo base without `origin/`), then `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> unknown`. After each inline test or move, before any dispatch, run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> "$OPENCODE_SESSION_ID"`. No parent edits from dispatch through recording. For every child (even read-only or blocked), wait for completion, not the background tool's return, then run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> <child-sessionID>`.
+
 No test covering the target → write the characterization test before touching anything: call the current code, assert what it actually does today (even if that is wrong). Run it green. No net, no refactor.
 
 ## 2. Name the smell, cite it

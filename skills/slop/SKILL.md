@@ -13,6 +13,8 @@ argument-hint: [files or dir, default = branch diff vs main]
 Behavior stays identical. Scope = `$ARGUMENTS`, else `git diff --name-only <base>...HEAD` (empty → working tree diff plus untracked files, `git ls-files --others --exclude-standard`). Never widen the scope on your own; slop seen outside it goes in the report, not the diff.
 
 ## 1. Lock behavior
+OpenCode only: before the first edit (including a test), `git fetch origin <base>` if available (strip `origin/`), then `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> unknown`. After inline edits and before delegating, run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> "$OPENCODE_SESSION_ID"`. No parent edits from dispatch through recording. For every child (even read-only or blocked), wait for completion, not the background tool's return, then run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> <child-sessionID>`.
+
 Find the check that covers the scope (the change's last task group in `openspec/changes/<slug>/tasks.md`, else the repo test command) and run it green before the first edit. Nothing covers it → write the narrowest characterization test first, or state the manual verification in one line. Behavior too unclear to lock → stop, say so.
 
 ## 2. List the smells, cite them
