@@ -53,7 +53,7 @@ The system SHALL stage, before dispatching an implementer, only the task group's
 - **THEN** the `.env` file is not staged and is not reported as the implementer's edit
 
 ### Requirement: Approved change not committed on main
-The system SHALL refuse an agent-run commit on the main or master branch when the commit carries the folder of an OpenSpec change whose Status is approved together with files outside `openspec/`, and SHALL tell the agent to switch to a new branch first. It SHALL read the command with shell quoting: quoted text, comments and heredoc bodies are not commands, command substitutions quoted or not are, a heredoc delimiter is one quoted word, and a quoted directory may hold spaces. It SHALL follow `cd` (with its options and `--`), `pushd`, `popd` and braces, and SHALL end a directory change made inside `( … )` or `$( … )` at its `)`.
+On main or master, the system SHALL block agent commits combining an approved OpenSpec change folder with files outside `openspec/` and tell the agent to branch first. It SHALL parse even quoted command substitutions, skip quoted literals, comments and heredoc bodies, treat a quoted heredoc delimiter as one word and allow spaces in quoted paths. It SHALL track `cd` (options and `--`), `pushd`, `popd` and braces, restoring the directory at the closing `)` of `(…)` or `$(…)`.
 
 #### Scenario: Change commit on main refused
 - **GIVEN** a repository on branch main whose working tree holds a change folder with Status approved, and code changes outside `openspec/`
