@@ -8,11 +8,11 @@ All tests are offline: temp config directories, the stub `opencode` (E16), no mo
 - [x] 1.3 Document the line format, contexts, `ask` and the agent names in `README.md`'s OpenCode section with placeholder providers; verify: `rg -n '^route ' README.md` shows the example
 
 ## 2. Pick an agent
-- [ ] 2.1 Failing tests in `skills/plan/scripts/routes.test.sh`, against a config written by `opencode/install.sh`: "First preference picked", "Preference without an agent skipped", "Malformed preference refused at pick", "Label preferred over level", "No route keeps the usual agent", "Pick carries its reason"
-- [ ] 2.2 Failing tests there for consent and overrides: "Fable preference asks first", "Marked preference asks first", "Declined preference skipped", "Override by family", "Override by model or agent", "Override without a match"
-- [ ] 2.3 Failing tests there for errors and escalation: "Next preference after a provider error", "Every preference unavailable", "Failed check moves up a level", "Second failed check stops routing"; plus an unavailable escalation target, and `--use` with `--skip` refused
-- [ ] 2.4 Add `skills/plan/scripts/routes.sh` with `list` and `pick` (E1, E2, E8); verify: `bash skills/plan/scripts/routes.test.sh`
-- [ ] 2.5 Register the test in `lefthook.yml` (both hooks), `.github/workflows/ci.yml`, `AGENTS.md` and `README.md`; add the script to `README.md`'s script table and `skills/plan/scripts/AGENTS.md`; verify: `rg -l 'routes\.test\.sh' lefthook.yml .github/workflows/ci.yml AGENTS.md README.md skills/plan/scripts/AGENTS.md` lists all five
+- [x] 2.1 Failing tests in `skills/plan/scripts/routes.test.sh`, against a config written by `opencode/install.sh`: "First preference picked", "Preference without an agent skipped", "Malformed preference refused at pick", "Label preferred over level", "No route keeps the usual agent", "Pick carries its reason"
+- [x] 2.2 Failing tests there for consent and overrides: "Fable preference asks first", "Marked preference asks first", "Declined preference skipped", "Override by family", "Override by model or agent", "Override without a match"
+- [x] 2.3 Failing tests there for errors and escalation: "Next preference after a provider error", "Every preference unavailable", "Failed check moves up a level", "Second failed check stops routing"; plus an unavailable escalation target, and `--use` with `--skip` refused
+- [x] 2.4 Add `skills/plan/scripts/routes.sh` with `list` and `pick` (E1, E2, E8); verify: `bash skills/plan/scripts/routes.test.sh`
+- [x] 2.5 Register the test in `lefthook.yml` (both hooks), `.github/workflows/ci.yml`, `AGENTS.md` and `README.md`; add the script to `README.md`'s script table and `skills/plan/scripts/AGENTS.md`; verify: `rg -l 'routes\.test\.sh' lefthook.yml .github/workflows/ci.yml AGENTS.md README.md skills/plan/scripts/AGENTS.md` lists all five
 
 ## 3. Route explorers, planners and task groups
 - [ ] 3.1 Failing guard cases in `tests/guards.test.sh`: "Dispatching skills route" (every skill in E14 calls `routes.sh pick` or uses execute step 4), "Claude Code does not route" (each such line is OpenCode only), "Planner preference dispatched", "Blocker not escalated", "Actual model reported"
