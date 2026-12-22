@@ -15,6 +15,7 @@ for skill in execute slop review pr-ready comments tdd refactor map; do
   has "$records" 'record .*unknown'
   has "$records" 'record .*OPENCODE_SESSION_ID'
   has "$records" 'record .*<child-sessionID>'
+  has "$records" 'No parent edits from dispatch.*every child.*read-only.*completion.*background.*<child-sessionID>'
   if [[ $skill == execute ]]; then
     has "${records//$'\n'/ }" 'record .*unknown.*OPENCODE_SESSION_ID.*<child-sessionID>.*OPENCODE_SESSION_ID'
   fi
@@ -527,24 +528,18 @@ has "$ex4" 'not installed.*say so and use the usual agent'
 
 rev="$(cat "$P/skills/review/SKILL.md")" rev3="$(step "$rev" 3)"
 
-case="Claude session gets a GPT reviewer"
-has "$rev3" 'containing `claude` → `solo/reviewer-gpt` \(`solo/reviewer-gpt-hard` when raised\)'
-
-case="GPT session gets a Claude reviewer"
-has "$rev3" 'containing `gpt` → `solo/reviewer-claude` \(`solo/reviewer-claude-hard` when raised\)'
-
-case="Other-family reviewer unavailable"
-has "$rev3" 'That copy not installed → the default reviewer'
-has "$rev3" 'dispatch fails with a provider or model error → the default reviewer'
-has "$rev3" 'no other-family review ran: <why>'
-
-case="Family read from the agent description"
-has "$rev3" 'A reviewer.s model and family are the ones its agent description names \(`Runs on <model>, <family> family\.`\); no family named → unknown'
-
-case="No distinct fallback"
-has "$rev3" 'unless the default reviewer runs on the same model as the failed copy: then no review ran'
-has "$rev3" 'the default reviewer also fails → no review ran'
-has "$rev3" 'on its own line "no review ran: <why>"'
+case="Unapproved overlap stops the gate"
+has "$rev3" 'editors.sh route .*--hard'
+has "$rev3" 'AskUserQuestion.*before dispatch'
+has "$rev3" 'editors.sh verify '
+has "$rev3" 'provider or model error.*--failed'
+case="Evidence command failure cannot establish independence"
+has "$rev3" 'record.*route.*verify.*nonzero.*detached.*unknown.*stderr'
+has "$rev3" 'approval before.*default.*named.*not independent'
+has "$rev3" 'Never count a failed'
+for caller in execute pr-ready ship; do
+  has "$(cat "$P/skills/$caller/SKILL.md")" 'not independent.*without .*\(approved\).*stop'
+done
 has "$(step "$rev" 6)" 'no review ran: <why>'
 
 case="No review ran stops the gate"
@@ -552,24 +547,16 @@ has "$(step "$ex" 9)" '`no review ran` → stop before any commit.*AskUserQuesti
 has "$(section "$pr" '2\. Review pass' '3\.')" '`no review ran` → stop before the PR opens.*AskUserQuestion'
 has "$(cat "$P/skills/ship/SKILL.md")" '^   - review reports `no review ran` → show it, ask'
 
-case="Fallback reports its family"
-has "$rev3" 'The report names the model and family the review ran on'
-
-case="Unknown session family unchanged"
-has "$rev3" 'neither, or no model ID → the default reviewer'
-
 case="Claude Code keeps its reviewer"
 has "$rev3" 'else `solo:reviewer`'
 has "$rev3" 'Claude Code never swaps'
 
 case="Named reviewer not swapped"
-named="$(awk '/names for this repo/ {print index($0, "names for this repo"); exit}' <<<"$rev3")"
-swap="$(awk '/solo\/reviewer-gpt/ {print index($0, "solo/reviewer-gpt"); exit}' <<<"$rev3")"
-[ -n "$named" ] && [ -n "$swap" ] && [ "$named" -lt "$swap" ] || fail "family copy picked before the named reviewer"
+has "$rev3" 'names for this repo'
 has "$rev3" 'A named reviewer is never swapped for a family copy'
 
 case="Finding that does not hold dropped"
-has "$(step "$rev" 4)" 'Whenever the reviewer.s family and the session.s are both known and differ.*each finding at its `path:line`.*dropped, with a one-line reason'
+has "$(step "$rev" 4)" 'each finding at its `path:line`.*dropped, with a one-line reason'
 
 case="Default reviewer of the other family checked"
 has "$(step "$rev" 4)" 'default reviewer of the other family counts'

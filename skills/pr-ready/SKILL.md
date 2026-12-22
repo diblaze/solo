@@ -28,7 +28,7 @@ OpenCode only: before any edits, `git fetch origin <base>` if available (strip `
 Invoke `/solo:slop` — scope = `git diff --name-only <base>...HEAD`. Placeholder branches, bare `test.skip` and `.only` are blockers, not notes.
 
 ## 2. Review pass
-Invoke `/solo:review <base>`. It reports `no review ran` → stop before the PR opens: show that line and ask the user with AskUserQuestion. Else fix all CRIT/WARN/CUT. No `ponytail:` marker survives: implement the upgrade or delete the marker because the ceiling does not apply. open-pr.sh refuses a branch that adds one after a comment token.
+Invoke `/solo:review <base>`. It reports `no review ran` → stop before the PR opens: show that line and ask the user with AskUserQuestion. `not independent` without `(approved)` → stop before folding or opening the PR and show why. Else fix all CRIT/WARN/CUT. No `ponytail:` marker survives: implement the upgrade or delete the marker because the ceiling does not apply. open-pr.sh refuses a branch that adds one after a comment token.
 
 ## 3. Fold, don't stack — atomic, logically grouped
 No "cleanup"/"address review" commits. Amend the commit that introduced the code: `git commit --fixup <sha>` then `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>` (interactive editor is stubbed, so this squashes non-interactively). Then verify: `git log --oneline <base>..HEAD` shows no `fixup!` lines; open-pr.sh refuses a `fixup!`, `squash!` or `amend!` commit.
