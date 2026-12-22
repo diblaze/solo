@@ -16,6 +16,7 @@ The repo's tooling config is the standard. This section only records what the to
 - Existing patterns: sample 3-5 source files and 3 tests. Naming (`test_*.py`, `*.spec.ts`, `*_test.go`), test style (table tests? RTL? fixtures?), async usage, comment density, language of comments/docs.
 - Existing `AGENTS.md`/`CLAUDE.md`: read fully. Rules already there are kept, not duplicated.
 Big repo → one `solo:explorer` dispatch per bullet, in parallel.
+OpenCode only: before each dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries).
 
 ## 2. Confirm
 One AskUserQuestion round, at most 4 questions, only where detection was ambiguous or the choice is a real preference: skip policy, test placement, strictness (typecheck in check?), language of docs. Everything detectable is stated, not asked.

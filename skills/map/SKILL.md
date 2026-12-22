@@ -20,6 +20,7 @@ Top-level directories that get no file still get an unlinked row in the root Map
 
 ## 3. Evidence
 Small repo (a handful of reads) → read inline. Otherwise one `solo:explorer` per top-level directory, in parallel: tracked files, one purpose line each as `path:line`, the test command, internal dependencies. Existing AGENTS.md files are read in full first.
+OpenCode only: before each explorer dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries). Use implementer routing from `/solo:execute` step 4 for each batch in step 5.
 
 ## 4. Approve
 AskUserQuestion with three lists: mapped, skipped (with reason) and orphaned — existing AGENTS.md files whose directory no longer qualifies, each shown with its hand-written lines. Nothing is written before the user says yes; orphans are removed with `git rm`, Map row included, only on yes.

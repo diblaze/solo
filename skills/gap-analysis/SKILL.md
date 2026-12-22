@@ -21,6 +21,7 @@ Per `R#`, one verdict with `path:line` evidence:
 
 No verdict without a citation. Could not check → `Unverified: R#, because <why>`.
 Broad surface → delegate one area per `solo:explorer` dispatch, in parallel.
+OpenCode only: before each dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries).
 
 ## 3. Tests count as evidence
 A requirement with no test is at best partial. Note which `R#` have a check that would fail if the behavior regressed.

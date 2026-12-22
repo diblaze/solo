@@ -9,6 +9,18 @@ section() {
   if [ -n "${3:-}" ]; then sed -n "/^## $2/,/^## $3/p" "$1"; else sed -n "/^## $2/,\$p" "$1"; fi
 }
 has() { rg -q -- "$2" <<<"$1" || fail "missing /$2/"; }
+for skill in plan execute standard brainstorm docs investigate gap-analysis map; do
+  case="Dispatching skills route"
+  picks="$(rg 'routes\.sh pick' "$P/skills/$skill/SKILL.md" || true)"
+  has "$picks" 'routes\.sh pick explorer '
+  case="Claude Code does not route"
+  if rg -qv 'OpenCode only' <<<"$picks"; then fail "$skill: unguarded pick"; fi
+done
+case="Dispatching skills route"
+for skill in tdd refactor; do
+  has "$(cat "$P/skills/$skill/SKILL.md")" '/solo:execute` step 4.*solo:implementer.*that recipe'
+done
+has "$(cat "$P/skills/map/SKILL.md")" 'routing.*`/solo:execute` step 4.*each batch'
 for skill in execute slop review pr-ready comments tdd refactor map; do
   case="Editing skills record their edits: $skill"
   records="$(rg 'editors\.sh.*record ' "$P/skills/$skill/SKILL.md" || true)"
@@ -211,6 +223,18 @@ has "$(rg '^5\. ' "$P/skills/plan/SKILL.md")" 'the PR split when group headings 
 
 plan="$(cat "$P/skills/plan/SKILL.md")" ship="$(cat "$P/skills/ship/SKILL.md")"
 p3="$(step "$plan" 3)" p5="$(step "$plan" 5)"
+
+case="Planner preference dispatched"
+has "$(step "$plan" 2)" 'routes\.sh pick explorer '
+has "$p3" 'routes\.sh pick planner .*dispatch the picked agent once.*even on Opus'
+has "$p3" 'no matching route'
+
+case="Planner discovers labels and keeps safe defaults"
+has "$(step "$plan" 2)" 'OpenCode only.*routes\.sh list <role>.*first pick.*label'
+has "$p3" 'agent: null.*without an override.*Defaults.*not installed.*declined'
+has "$p3" 'never ask again.*Fable.*declined or failed model'
+case="Default planner checks the actual model before dispatch"
+has "$p3" 'default.*model ID.*fable.*fable.*yes.*inline'
 
 case="Summary shown in the approval dialog"
 has "$p5" 'AskUserQuestion'
@@ -492,6 +516,35 @@ done
 
 ex4="$(step "$ex" 4)"
 row="$(rg -F '| `solo:implementer`' <<<"$ex4")"
+
+case="Dispatching skills route"
+has "$ex4" 'routes\.sh pick implementer .*--label'
+has "$ex4" 'agent.*model.*reason'
+has "$ex4" 'overrides and escalations.*ask: true.*AskUserQuestion.*yes'
+has "$ex4" '--use.*override.*ask'
+has "$ex4" 'provider or model error.*--skip'
+has "$ex4" 'failed check.*--failed.*higher'
+has "$ex4" 'Escalate once.*same spec.*failing output.*current tree.*index baseline intact'
+has "$ex4" 'second failed check.*inline'
+
+case="Dispatch discovers labels and keeps safe defaults"
+has "$ex4" 'OpenCode only.*routes\.sh list <role>.*first pick.*context.*--label'
+has "$ex4" 'agent: null.*not installed.*declined.*default.*heavy'
+has "$ex4" 'never dispatch.*declined or failed model'
+case="Default agents check the actual model before dispatch"
+has "$ex4" 'default.*model ID.*fable.*fable.*yes.*inline'
+has "$ex4" 'provider or model error.*step 2.*index baseline.*partial edits'
+has "$ex4" 'exhausted.*provider or model error.*failed check.*inline'
+
+case="Skills map cites child recording"
+record="$(rg -n 'editors\.sh record <base> <child-sessionID>' "$P/skills/execute/SKILL.md")"
+has "$(cat "$P/skills/AGENTS.md")" "skills/execute/SKILL\\.md:${record%%:*}\`"
+
+case="Blocker not escalated"
+has "$ex4" 'blocked.*spec mismatch.*no retry or escalation.*inline'
+
+case="Actual model reported"
+has "$ex11" 'per group.*picked.*actual.*recorded.*review'
 
 case="New code at the default tier"
 has "$row" 'sonnet at medium effort by default'

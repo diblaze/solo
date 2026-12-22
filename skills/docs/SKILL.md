@@ -10,6 +10,7 @@ Document what the code does, verified by reading it. Every non-obvious claim car
 
 ## 1. Read before writing
 Trace the real flow: entry point → core logic → data model → config → tests. Big surface → one `solo:explorer` dispatch per area, in parallel. Do not document intent you cannot see in code; if the code and an existing doc disagree, the code wins and the contradiction goes in the report.
+OpenCode only: before each dispatch run `${CLAUDE_SKILL_DIR}/../plan/scripts/routes.sh pick explorer <level>` following the pick rules in `${CLAUDE_SKILL_DIR}/../execute/SKILL.md` step 4 (level, label, override, reason, consent and retries).
 
 ## 2. Updating an existing doc
 Diff-minded: keep every fact still true. Before deleting a line, verify in the code that it is actually obsolete — cite the `path:line` that makes it so. Unverified removals are data loss.
