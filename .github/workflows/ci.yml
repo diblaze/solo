@@ -42,6 +42,7 @@ jobs:
           bash skills/execute/scripts/commit-guard.test.sh
           bash skills/execute/scripts/placeholders.test.sh
           bash skills/review/scripts/review-md.test.sh
+          bash skills/review/scripts/editors.test.sh
           bash skills/comments/scripts/threads.test.sh
           bash opencode/install.test.sh
           node --test opencode/plugins/*.test.mjs

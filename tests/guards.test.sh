@@ -9,6 +9,18 @@ section() {
   if [ -n "${3:-}" ]; then sed -n "/^## $2/,/^## $3/p" "$1"; else sed -n "/^## $2/,\$p" "$1"; fi
 }
 has() { rg -q -- "$2" <<<"$1" || fail "missing /$2/"; }
+for skill in execute slop review pr-ready comments tdd refactor map; do
+  case="Editing skills record their edits: $skill"
+  records="$(rg 'editors\.sh.*record ' "$P/skills/$skill/SKILL.md" || true)"
+  has "$records" 'record .*unknown'
+  has "$records" 'record .*OPENCODE_SESSION_ID'
+  has "$records" 'record .*<child-sessionID>'
+  if [[ $skill == execute ]]; then
+    has "${records//$'\n'/ }" 'record .*unknown.*OPENCODE_SESSION_ID.*<child-sessionID>.*OPENCODE_SESSION_ID'
+  fi
+  case="Claude Code records nothing: $skill"
+  if rg -qv 'OpenCode only' <<<"$records"; then fail "unguarded record"; fi
+done
 # fm <file>: the frontmatter lines; body <file>: the lines after it; allowed <file>: its allowed-tools entries.
 fm() { awk 'NR == 1 && /^---$/ {f = 1; next} f && /^---$/ {exit} f' "$1"; }
 body() { awk 'c >= 2 {print} /^---$/ && c < 2 {c++}' "$1"; }

@@ -17,6 +17,8 @@ Only for logic with real branching. A one-liner or a wiring change does not get 
 Before any code: list the behaviors as one line each, ordered simplest first (empty/zero/null → one → many → error → boundary). Show the list. It is the todo list for the loop.
 
 ## 1. Red — observed failure gate
+OpenCode only: before the first test, `git fetch origin <base>` if available (change or repo base without `origin/`), then `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> unknown`. After each inline step, including red before dispatch, run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> "$OPENCODE_SESSION_ID"`. No parent edits from dispatch through recording. For every child (even read-only or blocked), wait for completion, not the background tool's return, then run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> <child-sessionID>`.
+
 Write ONE test for the next behavior. Run it. Paste the actual failure output. A test you did not watch fail proves nothing: no failure output, no green step.
 Red means the failure comes from the code under test, not an import error, typo or harness problem; the bug's own exception counts. Fix the harness first if so.
 For a bug fix the test asserts the correct result, never the error or wrong value the bug gives today, unless raising is the specified behavior; a test that passes before the fix is rewritten.
