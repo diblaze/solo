@@ -12,17 +12,19 @@ The OpenSpec change scripts that `/solo:plan` and `/solo:execute` run: create a 
 | new-change.sh | Initialises `openspec/` when missing, creates the change, prints its path |
 | openspec.sh | Runs OpenSpec 2.1.1: the global binary at that version, else `npx` |
 | read-issue.sh | Prints an issue's JSON, then `collaborator <login>` or `outsider <login>` per author; refuses a malformed argument before calling `gh` |
+| routes.sh | OpenCode only: lists ordered preferences or picks an installed agent by role, level and label |
+| routes.test.sh | Offline routing tests against a temporary install with a stub `opencode` |
 | scripts.test.sh | Offline tests with stub `openspec`/`npx` on `PATH` and throwaway repos |
 | set-status.sh | Rewrites `Status:` (and `Issue:`) in `proposal.md`; `done` refuses unticked tasks |
 | validate-change.sh | Strict validation plus every scenario named by a task |
 | verify-commits.sh | Runs a check at every commit in `<base>..HEAD` in a throwaway worktree; names the first failing commit |
 
 ## For AI agents
-- Test: `bash skills/plan/scripts/scripts.test.sh`.
+- Tests: `bash skills/plan/scripts/scripts.test.sh`, `bash skills/plan/scripts/routes.test.sh`.
 - Every slug-taking script (`new-change.sh`, `set-status.sh`, `validate-change.sh`, `create-issue.sh`, `fold.sh`) validates its slug with `slug_ok` (`skills/plan/scripts/common.sh:15`).
 - `common.sh` drops an inherited `GIT_DIR` unless `GIT_WORK_TREE` is set (`skills/plan/scripts/common.sh:5`); test harnesses unset the git env at the top (`skills/plan/scripts/scripts.test.sh:6`).
 - Bump the OpenSpec pin in one place (`skills/plan/scripts/openspec.sh:6`).
 
 ## Dependencies
 - Internal: `skills/pr-ready/scripts/fold.sh` (tested from `scripts.test.sh`).
-- External: `git`, `rg`, `openspec` or `npx`.
+- External: `git`, `rg`, `openspec` or `npx`, `jq` for routes.

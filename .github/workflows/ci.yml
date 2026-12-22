@@ -35,6 +35,7 @@ jobs:
       - name: tests
         run: |
           bash skills/plan/scripts/scripts.test.sh
+          bash skills/plan/scripts/routes.test.sh
           bash skills/pr-ready/scripts/open-pr.test.sh
           bash tests/guards.test.sh
           bash skills/map/scripts/check-map.test.sh
