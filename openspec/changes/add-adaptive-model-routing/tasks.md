@@ -21,10 +21,10 @@ All tests are offline: temp config directories, the stub `opencode` (E16), no mo
 - [x] 3.4 Add planner and explorer picks to `skills/plan/SKILL.md` steps 2 and 3 (E8), and one OpenCode-only pick line to `skills/{standard,brainstorm,docs,investigate,gap-analysis,map}/SKILL.md` (E14, E15); verify: `bash tests/guards.test.sh && bash opencode/install.test.sh`
 
 ## 4. Route reviewers within the independent family
-- [ ] 4.1 Failing tests in `skills/review/scripts/editors.test.sh`: "Reviewer preference of the independent family" (normal and `--hard`), "Guarded reviewer asks first", "Failed reviewer preferences tried in order"
-- [ ] 4.2 Keep its existing cases green without routes: "Other-family reviewer unavailable", "No distinct fallback", "Fallback reports its family", "Family read from the agent description"
-- [ ] 4.3 Read reviewer routes in `skills/review/scripts/editors.sh route`, accept repeated `--failed`, add `consent` (E6, E11, E12); verify: `bash skills/review/scripts/editors.test.sh`
-- [ ] 4.4 Update `skills/review/SKILL.md` step 3 for repeated `--failed` and `consent`, keeping the named reviewer (E13), and `README.md`'s review paragraphs, with the note that mixed-family groups lead to the approval question; verify: `bash tests/guards.test.sh`
+- [x] 4.1 Failing tests in `skills/review/scripts/editors.test.sh`: "Reviewer preference of the independent family" (normal and `--hard`), "Guarded reviewer asks first", "Failed reviewer preferences tried in order"
+- [x] 4.2 Keep its existing cases green without routes: "Other-family reviewer unavailable", "No distinct fallback", "Fallback reports its family", "Family read from the agent description"
+- [x] 4.3 Read reviewer routes in `skills/review/scripts/editors.sh route`, accept repeated `--failed`, add `consent` (E6, E11, E12); verify: `bash skills/review/scripts/editors.test.sh`
+- [x] 4.4 Update `skills/review/SKILL.md` step 3 for repeated `--failed` and `consent`, keeping the named reviewer (E13), and `README.md`'s review paragraphs, with the note that mixed-family groups lead to the approval question; verify: `bash tests/guards.test.sh`
 
 ## 5. Check
-- [ ] 5.1 `lefthook run pre-push --all-files`
+- [x] 5.1 `lefthook run pre-push --all-files`
