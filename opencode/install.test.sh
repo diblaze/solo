@@ -43,6 +43,13 @@ for s in "${skills[@]}"; do
 done
 [ ! -e "$S/solo-plan/scripts/scripts.test.sh" ] || fail "test scripts installed"
 
+case="Prompt pasted into the other host"
+for f in "$R/skills/plan/references/handoff.md" "$S/solo-plan/references/handoff.md"; do
+  [ -s "$f" ] || fail "missing handoff.md"
+  ! rg -q '/solo:|@solo-' "$f" || fail "host command in $f"
+  has "$(cat "$f")" 'Solo.*execute'
+done
+
 case="Removed skill deleted"
 mkdir -p "$S/solo-old"
 printf 'solo-old\n' >>"$S/.solo"

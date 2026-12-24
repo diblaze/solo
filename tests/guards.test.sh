@@ -215,6 +215,97 @@ has "$s5" 'only on yes'
 has "$s5" 'declined'
 has "$cm" 'Never resolve a thread'
 
+case="Sender stops writing while work is out"
+handoff="$P/skills/plan/references/handoff.md"
+[ -s "$handoff" ] || fail "missing handoff.md"
+hr="$(section "$handoff" Rules Outbound)"
+ho="$(section "$handoff" Outbound Return)"
+ht="$(section "$handoff" Return Correction)"
+hc="$(section "$handoff" Correction)"
+has "$hr" 'stop writing.*return.*user takes.*voids'
+has "$hr" 'user copies.*never connect.*probe.*configure.*install'
+has "$hr" 'first handoff.*no machine.*rewrite pushed commits.*pr-ready'
+
+case="First visit to a branch"
+has "${ho//$'\n'/ }" 'git fetch origin refs/heads/<branch>.*git rev-parse FETCH_HEAD.*sent ID.*no local branch.*git worktree add -b <branch>.*<native path>.*<full commit ID>.*continue in it'
+has "$ho" 'without disturbing.*checkout'
+has "$ho" 'existing branch.*git worktree list --porcelain.*no worktree.*git worktree add "<native path>" <branch>'
+has "$ho" 'refuse an occupied path.*never force'
+
+case="Receiver checkout differs from the prompt"
+has "$ho" 'existing branch.*only.*clean native worktree'
+has "$ho" 'git branch --show-current.*<branch>'
+has "$ho" 'git status --porcelain.*untracked-files=all.*empty'
+has "$ho" 'git merge --ff-only.*git rev-parse HEAD.*<full commit ID>'
+has "$ho" 'stop and report.*never reset.*stash.*force'
+has "$hr" 'original branch.*handoff-state\.sh <returned-commit> <sent-commit>'
+
+case="Shared checkout refused"
+has "$ho" 'native.*worktree.*dependency and build caches'
+has "$ho" 'mounted.*ask for a native worktree.*do not build'
+
+case="Outbound prompt complete"
+for t in '<change>' '<branch>' '<full commit ID>' '<task groups>' '<checks>' 'Solo.*execute' 'stop and report' 'Return format'; do has "$ho" "$t"; done
+
+case="Private details left out"
+has "$hr" 'every prompt.*omit hostnames.*addresses.*home paths.*account names.*credentials'
+
+case="Return prompt complete"
+for t in '<final pushed commit ID>' '<command and result' 'not run.*reason' '<editing models>' '<review result>' '<unfinished work>'; do has "$ht" "$t"; done
+has "$ht" "Solo's plan skill.*scripts/handoff-state\.sh.*full path.*<returned-commit> <sent-commit>"
+has "$ht" 'rewrite pushed commits.*pr-ready'
+
+case="Another machine must act"
+has "$hr" 'Whenever another machine must act.*either direction.*self-contained.*fenced block'
+has "$hr" 'task.*checks.*stop conditions.*send back.*verified branch and full commit ID'
+for prompt in "$ho" "$ht" "$hc"; do
+  has "$prompt" 'To the <destination role> session.*<repository>'
+  has "$prompt" 'copy-paste-ready.*fenced block.*next session'
+done
+has "$ho" 'Return format.*send back.*<sender role>'
+has "$ht" 'Check.*<checks on return>.*[Ss]top.*mismatch.*<stop conditions>'
+has "$ht" 'send back.*follow-up task.*checks.*stop conditions.*what to send back'
+has "$hc" 'Return format.*stop conditions.*send back'
+has "$hr" 'refused return.*[Rr]econciliation'
+has "$ht" 'mismatch.*fenced.*original sent ID.*error.*no edits.*corrected Return'
+has "$ht" 'no unverified handoff'
+
+case="Failed return becomes a correction prompt"
+has "$hr" 'failed check.*finding.*Correction'
+has "$hc" 'same branch.*newly verified.*Outbound'
+for t in '<observed>' '<expected>' '<checks to repeat>'; do has "$hc" "$t"; done
+
+case="Changed requirement goes back to planning"
+has "$hr" 'requirement changes.*planning gate.*no correction'
+
+case="Missing tool reported"
+has "$ho" 'missing tool.*report.*install nothing'
+
+case="Handoff push asks first"
+has "$hr" 'show.*push.*ask.*yes.*no push.*no prompt'
+for text in "$hr" "$ho"; do
+  has "$text" 'one fetch.*one push.*same repository.*before pushing'
+done
+has "$ho" 'show.*git push.*ask.*yes.*never force-push'
+
+case="Push yes does not cover the merge"
+has "$hr" 'each push.*separate.*merge'
+
+case="Reported models shown as a claim"
+has "$hr" 'models and review result as reported.*never record.*local evidence'
+has "$hr" 'ask.*unattributed.*independent'
+
+case="Other machine's groups left open"
+scope="$(step "$ex" 2)"
+has "$scope" 'names task groups.*only those.*unticked'
+has "$scope" '\[linux\].*\[windows\].*\[mac\].*/solo:ship.*without named groups'
+has "$scope" 'first open group.*another machine.*pause.*report'
+has "$(step "$ex" 4)" 'only.*step 2.*top to bottom'
+has "$(step "$ex" 6)" 'partial turn.*unticked'
+has "$(step "$ex" 10)" 'named groups.*first handoff.*rewrite pushed commits.*--fixup.*pr-ready'
+has "$(step "$ex" 11)" 'partial turn.*no .*done.*no fold.*pr-ready'
+has "$(step "$ex" 11)" 'pushed.*--fixup'
+
 case="Large change planned as a stack"
 planner="$(cat "$P/agents/planner.md")"
 has "$planner" '\(PR n, ~N lines\)'

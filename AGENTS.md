@@ -18,6 +18,6 @@
 | opencode/ | `install.sh` installs the skills, agents and `plugins/` (the commit guard) into OpenCode; `install.test.sh` tests it |
 | openspec/ | OpenSpec living specs and archived changes (the spec tool owns it) |
 | [skills/](skills/AGENTS.md) | One folder per `/solo:*` skill, with the shared change scripts |
-| [skills/plan/scripts/](skills/plan/scripts/AGENTS.md) | OpenSpec change scripts and the shared `common.sh` |
+| [skills/plan/scripts/](skills/plan/scripts/AGENTS.md) | OpenSpec change scripts, shared `common.sh` and `handoff-state.sh` for machine handoffs (test: `bash skills/plan/scripts/handoff-state.test.sh`) |
 | [skills/pr-ready/scripts/](skills/pr-ready/scripts/AGENTS.md) | Fold the specs, push and open the PR |
 | tests/ | `guards.test.sh`, static checks on skill and agent text |
