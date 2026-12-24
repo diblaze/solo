@@ -54,6 +54,8 @@ Branch state at load:
    - OpenCode only: for a failed check (also an unclear failure), unless overridden, repeat the pick with `--failed <agent>` for the first eligible higher level. Escalate once with the same spec plus the failing output, on the current tree with the index baseline intact. Repeat steps 2–3. No higher pick or a second failed check → finish inline.
    - Claude Code: failed verification → finish inline.
 
+   OpenCode only: once each delegated implementer attempt's result is known, before retry, escalation or fallback, run `${CLAUDE_SKILL_DIR}/../plan/scripts/outcomes.sh add <child-sessionID> <original-level> <pass|fail|blocked|error> [--label <label>] [--after fail|error]` (check passed → `pass`, failed → `fail`, blocker → `blocked`, provider or model error → `error`). Include the group's label if used and `--after` only for the preceding attempt's failure or error.
+
    Before any inline fallback on a staged group, `git reset -q`. Verify inline work before ticking.
    OpenCode only: after each inline group, fallback or later fix, run `${CLAUDE_SKILL_DIR}/../review/scripts/editors.sh record <base> "$OPENCODE_SESSION_ID"` before handing off.
 5. Ponytail rules stay on: shortest diff that is correct, reuse over write, no unrequested abstractions. Deliberate ceilings get a `# ponytail: <ceiling>, <upgrade path>` comment. Framework/API questions → Context7, not memory.

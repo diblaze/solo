@@ -879,6 +879,12 @@ has "$plan3" 'not installed.*gate summary'
 for a in implementer-hard implementer-opus implementer-fable; do has "$ex4" "\`solo/$a\`"; done
 has "$ex4" 'not installed.*say so and use the usual agent'
 
+case="Claude Code records no outcome"
+has "$ex4" 'delegated implementer attempt.*outcomes\.sh add .*--after'
+if rg --no-filename 'outcomes\.sh' "$P"/skills/*/SKILL.md | rg -v '^[[:space:]]*OpenCode only:'; then
+  fail "unguarded outcome"
+fi
+
 rev="$(cat "$P/skills/review/SKILL.md")" rev3="$(step "$rev" 3)"
 
 case="Unapproved overlap stops the gate"
