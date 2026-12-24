@@ -6,8 +6,8 @@
 - [x] 1.4 One OpenCode-only line in `skills/execute/SKILL.md` step 4: after each attempt's result is known, `outcomes.sh add` (provider error → `error`, blocker → `blocked`) (E2, E3, E11); add the test to `lefthook.yml`, `.github/workflows/ci.yml`, root `AGENTS.md`, and the script to `skills/plan/scripts/AGENTS.md`; verify: `bash tests/guards.test.sh`
 
 ## 2. Completed reviews are recorded
-- [ ] 2.1 Set `XDG_STATE_HOME` to the temp dir in `skills/review/scripts/editors.test.sh`, then failing cases there: "Completed review recorded", "Mixed editors not attributed", "Failed review not recorded", "Recording failure does not block" (E10)
-- [ ] 2.2 `review` in `outcomes.sh`; `verify` in `skills/review/scripts/editors.sh` counts severity lines and calls it (E4, E5, E6); update the "Neither writes evidence" sentence in `README.md` (E13); verify: `bash skills/review/scripts/editors.test.sh` and `bash opencode/install.test.sh`
+- [x] 2.1 Set `XDG_STATE_HOME` to the temp dir in `skills/review/scripts/editors.test.sh`, then failing cases there: "Completed review recorded", "Mixed editors not attributed", "Failed review not recorded", "Recording failure does not block" (E10)
+- [x] 2.2 `review` in `outcomes.sh`; `verify` in `skills/review/scripts/editors.sh` counts severity lines and calls it (E4, E5, E6); update the "Neither writes evidence" sentence in `README.md` (E13); verify: `bash skills/review/scripts/editors.test.sh` and `bash opencode/install.test.sh`
 
 ## 3. Counts can be read and cleared
 - [ ] 3.1 Failing cases in `skills/plan/scripts/outcomes.test.sh`: "Counts shown" (also a repeated ID counted once), "No records", "Damaged record skipped", "Records cleared"

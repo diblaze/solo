@@ -6,6 +6,7 @@ script="$root/skills/review/scripts/editors.sh"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export PATH="$tmp:$PATH" XDG_CONFIG_HOME="$tmp/config" OPENCODE_SESSION_ID=ses_delegate
+export XDG_STATE_HOME="$tmp/state"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_COMMITTER_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_EMAIL=test@example.invalid
 mkdir -p "$XDG_CONFIG_HOME/opencode"
@@ -19,11 +20,13 @@ id=${3#/api/session/}
 id=${id%%/*}
 [[ $id != ses_offline ]] || exit 1
 case "$id" in
-  ses_review|ses_routed|ses_overlap|ses_failed|ses_blank|ses_nocheck|ses_foreign|ses_named*|ses_format|ses_checked)
+  ses_review*|ses_routed|ses_overlap|ses_failed|ses_blank|ses_nocheck|ses_foreign|ses_named*|ses_format|ses_checked)
     agent=solo/reviewer
     parent=ses_parent outcome=succeeded model=opus
     text=$'No findings.\nChecked: full diff'
     case "$id" in
+      ses_review_counts) text=$'`private:1`: **CRIT**: parser drops b.sh:2: WARN: text\nf:2-3,5: WARN: issue\nf:6: WARN: issue\nCUT: not a finding\nChecked: full diff' ;;
+      ses_review_mixed) text=$'f:7: CUT: remove\nChecked: full diff' ;;
       ses_routed) agent=solo/reviewer-p-claude-small-medium; model=claude-small ;;
       ses_overlap) model=gpt-review ;;
       ses_foreign) parent=ses_other ;;
@@ -37,9 +40,13 @@ case "$id" in
       ses_namedoverlap) agent=custom; model=gpt-edit ;;
     esac
     if [[ $3 == */message* ]]; then
-      jq -n --arg m "$model" --arg t "$text" --arg a "$agent" '{cursor:{next:null},data:[{agent:$a,type:"assistant",finish:"stop",model:{providerID:"p",id:$m},content:[{type:"text",text:$t}]}]}'
+      if [[ $id == ses_review_sparse ]]; then
+        echo '{"cursor":{"next":null},"data":[{"agent":"solo/reviewer","type":"assistant","finish":"stop","model":{"providerID":"openrouter","id":"~anthropic/claude-sonnet@20250929"},"time":"private","content":[{"type":"text","text":"No findings.\nChecked: full diff"}]}]}'
+        exit
+      fi
+      jq -n --arg m "$model" --arg t "$text" --arg a "$agent" '{cursor:{next:null},data:[{agent:$a,type:"assistant",finish:"stop",model:{providerID:"p",id:$m,variant:"high"},time:{created:1000,completed:4000},content:[{type:"text",text:$t}]}]}'
     else
-      jq -n --arg id "$id" --arg p "$parent" --arg o "$outcome" '{data:{id:$id,parentID:$p,outcome:$o,model:{providerID:"p",id:"opus"}}}'
+      jq -n --arg id "$id" --arg p "$parent" --arg o "$outcome" --arg a "$agent" '{data:{id:$id,parentID:$p,outcome:$o,agent:$a,model:{providerID:"p",id:"opus"}}}'
     fi
     exit ;;
 esac
@@ -61,6 +68,7 @@ case "$id" in
     if [[ $3 == *cursor=last* ]]; then echo '{"data":[],"cursor":{"next":null}}'; exit; fi
     model=claude-inline next='"last"' ;;
   ses_alias) model=opus ;;
+  ses_unmapped) model=vendor/other@20250929 ;;
   ses_empty) echo '{"data":[],"cursor":{}}'; exit ;;
   ses_switch|ses_broken)
     if [[ $3 == *cursor=second* ]]; then
@@ -179,7 +187,7 @@ case="Concurrent parent patch counts alongside child"
 OPENCODE_SESSION_ID=ses_parent fresh concurrent ses_child
 expect p/claude-inline
 expect p/gpt-edit
-verify ses_review
+verify ses_review_concurrent
 field '.status == "not independent"'
 case="Missing parent evidence leaves a gap"
 for id in ses_offline ses_empty; do
@@ -335,15 +343,47 @@ expect p/opus
 expect claude
 case="Independent review verified"
 field '.status == "independent"'
+case="Completed review recorded"
+expected=$out
+export XDG_STATE_HOME="$tmp/reviews"
+log="$XDG_STATE_HOME/solo/routing-outcomes.jsonl"
+: >"$XDG_CONFIG_HOME/calls"
+verify ses_review_counts
+[[ $(wc -l <"$XDG_CONFIG_HOME/calls") == 3 ]] || fail "recording repeated verification lookups"
+[[ $out == "$expected" ]] || fail "findings changed verify output: $out"
+[[ -s $log ]] || fail "missing completed review outcome"
+jq -se 'length == 1 and (.[0] | .type == "review" and (has("level") | not)
+  and .selected.model == "p/opus" and .actual == [{model:"p/opus",variant:"high"}]
+  and .elapsed == 3 and .editor == "p/gpt-edit" and .crit == 1 and .warn == 2 and .cut == 0)' "$log" >/dev/null || fail fields
+if rg -q 'private|ses_|issue|Checked' "$log"; then fail leak; fi
+case="Recording failure does not block"
+XDG_STATE_HOME="$log" verify ses_review_unwritable 2>"$tmp/warning"
+[[ $out == "$expected" && $(wc -l <"$tmp/warning") == 1 && $(<"$tmp/warning") == *state* ]] || fail "output or warning"
+case="Recording turned off"
+echo 'outcomes off # private' >>"$cfg/solo-models"
+: >"$XDG_CONFIG_HOME/calls"
+verify ses_review_disabled
+[[ $out == "$expected" && $(wc -l <"$XDG_CONFIG_HOME/calls") == 3 && $(wc -l <"$log") == 1 ]] || fail "extra lookup or write"
+sed -i '/^outcomes off/d' "$cfg/solo-models"
+case="Missing review variant and timing stay unknown"
+verify ses_review_sparse
+field '.status == "independent"'
+jq -se 'last | .actual == [{model:"openrouter/~anthropic/claude-sonnet@20250929",variant:null}] and .elapsed == null' "$log" >/dev/null || fail sparse
 case="Reviewer ran on another model than its agent names"
 verify ses_overlap
 field '.status == "not independent"'
 expect gpt
-case="Failed or empty review not counted"
+case="Failed review not recorded"
+before=$(<"$log")
 for id in ses_failed ses_blank ses_nocheck ses_checked; do
   verify "$id"
   field '.status == "no review ran"'
 done
+for id in ses_foreign ses_offline; do
+  verify "$id"
+  field '.status == "not independent"'
+done
+[[ $(<"$log") == "$before" ]] || fail "recorded failed or unreadable review"
 case="Unverifiable reviewer not counted as independent"
 verify ses_format
 field '.status == "independent"'
@@ -355,10 +395,6 @@ verify ses_namedblocked custom
 field '.status == "no review ran"'
 verify ses_named
 field '.status != "independent"'
-for id in ses_foreign ses_offline; do
-  verify "$id"
-  field '.status == "not independent"'
-done
 case="Family read from the agent description"
 agent="$cfg/agents/solo/reviewer.md"
 sed -i 's/, claude family\././' "$agent"
@@ -378,6 +414,22 @@ route
 field '(.reviewers|sort) == ["solo/reviewer","solo/reviewer-gpt"] and .ask == true'
 expect p/opus
 expect p/gpt-edit
+case="Mixed editors not attributed"
+script="$root/skills/review/scripts/editors.sh" verify ses_review_mixed
+jq -se 'last | .editor == "mixed" and .cut == 1' "$log" >/dev/null || fail mixed
+fresh partial ses_child
+echo unrecorded >other
+verify ses_review_unknown
+jq -se 'last | .editor == "unknown" and .crit == 0 and .warn == 0 and .cut == 0' "$log" >/dev/null || fail unknown
+case="Unmapped editor known for counts but not independence"
+fresh unmapped ses_unmapped
+verify ses_review_unmapped
+field '.status == "not independent" and .gap and .unknown == ["file"]'
+jq -se 'last | .editor == "p/vendor/other@20250929"' "$log" >/dev/null || fail unmapped
+echo more >>file
+record unknown
+verify ses_review_gap
+jq -se 'last | .editor == "unknown"' "$log" >/dev/null || fail gap
 case="Unknown editor asks first"
 fresh gap unknown
 route

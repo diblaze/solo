@@ -91,4 +91,13 @@ for pref in 'outcomes off # private' 'outcomes' 'outcomes off extra' 'outcomes t
   [[ ! -s $HOME/calls && $(<"$log") == "$before" ]] || fail "$pref"
 done
 rm "$XDG_CONFIG_HOME/opencode/solo-models"
+review() { bash "$script" review "$@" solo/reviewer <<<'{"actual":{"model":"vertex/claude-sonnet@20250929","variant":"low"}}'; }
+review ses_other1 1 2 0 mixed
+review ses_other2 0 0 1 mixed
+review ses_other3 0 1 0 openrouter/openai/gpt-5
+before=$(<"$log")
+for bad in 'mock/../private' 'mock/a b' $'mock/a\nmock/private'; do
+  review ses_unsafe 0 0 0 "$bad" 2>"$tmp/warning"
+  [[ $(<"$log") == "$before" && $(<"$tmp/warning") == *editor* ]] || fail "unsafe editor"
+done
 echo "outcomes tests passed"
