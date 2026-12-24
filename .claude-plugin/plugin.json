@@ -1,7 +1,7 @@
 {
   "name": "solo",
   "version": "2.12.0",
-  "description": "Gated coding workflow: plan → execute → review → pr-ready (or ship for all of it), plus appdev, brainstorm, investigate, tdd, refactor, slop, research, gap-analysis, adr, docs, writer, standard, map, issues, comments. OpenSpec changes and living specs, evidence-cited, YAGNI-gated, shortest diff.",
+  "description": "Gated coding workflow: plan → execute → review → pr-ready (or ship for all of it), plus appdev, gamedev, brainstorm, investigate, tdd, refactor, slop, research, gap-analysis, adr, docs, writer, standard, map, issues, comments. OpenSpec changes and living specs, evidence-cited, YAGNI-gated, shortest diff.",
   "author": {
     "name": "diblaze"
   },

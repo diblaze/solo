@@ -1,6 +1,6 @@
 ---
 name: appdev
-description: Places work for web, mobile and desktop apps, not games. Use to split an approved change between a Linux server, a Windows workstation and an optional Mac, write handoff prompts or check returned UI evidence. Not for planning a feature, implementing it or opening a PR.
+description: Places work for web, mobile and desktop apps, not games (use solo:gamedev). Use to split an approved change between a Linux server, a Windows workstation and an optional Mac, write handoff prompts or check returned UI evidence. Not for planning a feature, implementing it or opening a PR.
 ---
 
 # App development

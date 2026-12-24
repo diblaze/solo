@@ -431,6 +431,88 @@ for s in plan execute pr-ready; do
   [ -f "$P/evals/appdev/graders/not-$s.md" ] || fail "appdev case does not refuse $s"
 done
 
+game="$P/skills/gamedev/SKILL.md"
+case="Unapproved game change goes to planning"
+[ -s "$game" ] || fail "missing gamedev skill"
+inputs="$(section "$game" Planning Placement)"
+has "$inputs" 'missing.*Status: approved.*/solo:plan.*placement.*acceptance roles.*no prompt'
+has "$inputs" '\[linux\].*\[windows\].*\[mac\]'
+placement="$(section "$game" Placement Capacity)"
+case="Suitable game task stays on the server"
+has "$placement" 'headless.*server.*faster'
+has "$placement" 'server-only.*no handoff'
+case="Hard need decides first"
+has "$placement" 'platform.*tool.*first'
+has "$placement" 'GPU.*interactive.*capture.*without checking server load'
+case="Workstation tasks share one handoff"
+has "$placement" 'workstation groups.*few handoffs.*dependencies'
+case="Acceptance checks assigned to roles"
+has "$inputs" 'each acceptance check.*server.*workstation.*user.*optional platform'
+case="Heavy game task checks capacity"
+capacity="$(section "$game" Capacity Platforms)"
+has "$capacity" 'heavy or uncertain.*before placement.*before starting'
+has "$capacity" 'nproc.*uptime.*free -h.*df -h \..*GPU only'
+has "$capacity" 'swap in use.*pressure'
+has "$capacity" 'one-line reason'
+has "$capacity" 'no benchmarks.*remote probes.*readings.*repository.*prompts'
+case="Light game task skips the check"
+has "$capacity" 'light.*server without a capacity check'
+case="Busy server keeps its services"
+has "$capacity" 'do not start.*fewer parallel jobs.*later run.*workstation'
+has "$capacity" 'Never stop, restart or limit.*services'
+case="Capacity cannot be read"
+has "$capacity" 'missing or fails.*gap.*ask the user where'
+
+case="Engine version mismatch stops the workstation"
+evidence="$(section "$game" Handoff Appearance)"
+has "$evidence" 'Outbound.*engine.*pinned version.*scenario.*views'
+has "$evidence" 'before opening.*both versions.*do not open, upgrade or convert'
+case="Game evidence complete"
+has "$evidence" 'Return.*engine version used.*scenario played.*result.*one capture per requested view'
+has "$evidence" 'game running at the returned commit.*outside the repository'
+case="View not captured"
+has "$evidence" 'missing view.*reason.*no mock-up or generated image'
+case="Appearance approved by the user"
+appearance="$(section "$game" Appearance)"
+has "$appearance" 'commit.*each view.*ask the user.*open.*yes'
+has "$appearance" 'passing check.*model.*approval'
+case="Later change makes approval stale"
+has "$appearance" 'after review.*before.*completion.*push.*merge'
+has "$appearance" "git diff --stat <captured-commit> HEAD -- ':/' ':\\(top,exclude\\)openspec'"
+has "$appearance" 'show.*changed files.*reopen.*fresh captures.*approval'
+case="Rejected view is corrected"
+has "$appearance" 'Correction.*rejected view.*observed.*expected.*views to capture again'
+case="Optional Apple check deferred"
+platforms="$(section "$game" Platforms Licences)"
+has "$platforms" 'Mac.*user.*ready.*no setup'
+has "$platforms" 'optional.*Non-Goals.*outside task boxes'
+has "$platforms" 'deferred.*not run.*without blocking completion'
+case="Required Apple check blocks completion"
+has "$platforms" 'required.*task open.*explain why.*block completion'
+case="No engine skill installed"
+licences="$(section "$game" Licences Handoff)"
+has "$licences" 'repository commands.*engine documentation.*no installation'
+case="Installed skill checked before use"
+has "$licences" 'installed.*licence.*commands.*access.*before use'
+has "$licences" 'yes.*installs.*publishes.*another machine'
+case="Asset without a known licence held back"
+has "$licences" 'asset, font, sound, package or generated file.*source and licence.*use.*distribution.*leave it out.*report'
+case="Engine licence missing"
+has "$licences" 'no active.*licence.*not run.*never activate, copy or share'
+
+case="Game handoff request goes to gamedev"
+has "$(fm "$P/evals/gamedev/prompt.md")" '^max_turns: 1$'
+has "$(fm "$game")" 'description: .*appdev'
+has "$(fm "$app")" 'description: .*gamedev'
+has "$evidence" 'plan/references/handoff\.md'
+has "$evidence" 'handoff-state\.sh <returned-commit> <sent-commit>'
+has "$evidence" '/solo:execute.*named groups'
+has "$evidence" 'server.*/solo:execute.*without.*group'
+for s in plan execute pr-ready appdev; do
+  [ -f "$P/evals/gamedev/graders/not-$s.md" ] || fail "gamedev case does not refuse $s"
+  [ -f "$P/evals/$s/graders/not-gamedev.md" ] || fail "$s case does not refuse gamedev"
+done
+
 case="Large change planned as a stack"
 planner="$(cat "$P/agents/planner.md")"
 has "$planner" '\(PR n, ~N lines\)'
@@ -679,7 +761,8 @@ done
 case="Boundary pair without a guard refused"
 for pair in "slop refactor" "slop review" "refactor review" "investigate research" "investigate gap-analysis" \
   "research gap-analysis" "plan ship" "docs adr" "docs map" "adr map" "issues plan" \
-  "brainstorm plan" "brainstorm research" "comments review" "appdev plan" "appdev execute" "appdev pr-ready"; do
+  "brainstorm plan" "brainstorm research" "comments review" "appdev plan" "appdev execute" "appdev pr-ready" \
+  "gamedev plan" "gamedev execute" "gamedev pr-ready" "appdev gamedev"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || [ -f "$ev/$b/graders/not-$a.md" ] || fail "no guard between $a and $b"
 done
@@ -687,7 +770,8 @@ done
 case="Chaining skill without a guard refused"
 # A skill that chains into the expected one would fire it too, so its case must refuse the chaining skill.
 for pair in "slop pr-ready" "slop execute" "review pr-ready" "review execute" "execute ship" "pr-ready ship" \
-  "writer docs" "writer adr" "writer pr-ready" "pr-ready comments" "plan appdev" "execute appdev" "pr-ready appdev"; do
+  "writer docs" "writer adr" "writer pr-ready" "pr-ready comments" "plan appdev" "execute appdev" "pr-ready appdev" \
+  "plan gamedev" "execute gamedev" "pr-ready gamedev"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || fail "$a case does not refuse $b, which chains into $a"
 done
