@@ -240,6 +240,19 @@ has "$ho" 'git merge --ff-only.*git rev-parse HEAD.*<full commit ID>'
 has "$ho" 'stop and report.*never reset.*stash.*force'
 has "$hr" 'original branch.*handoff-state\.sh <returned-commit> <sent-commit>'
 
+case="Receiver without LFS content stops"
+has "$hr" 'lfs:.*Outbound'
+has "$ho" 'lfs: <yes or no>'
+has "$ho" 'Git Bash.*binary-safe shell.*git ls-files -z'
+has "$ho" 'git ls-files -z --stage.*symlinks.*index mode.*120000.*empty regular files.*missing files'
+has "$ho" 'complete LFS pointer.*tracking rule.*removed'
+has "$ho" 'git ls-files -z.*git check-attr.*filter.*lfs: yes.*git lfs ls-files'
+has "${ho//$'\n'/ }" 'git rev-parse HEAD.*git lfs ls-files.*pointer.*report.*files.*do not build or commit.*Solo.*execute'
+has "$ho" 'before pushing.*LFS.*current.*empty listing.*last asset'
+has "$(section "$P/skills/appdev/SKILL.md" Handoff)" 'On refusal.*local LFS recovery or.*reconciliation'
+has "$ht" 'LFS.*stop.*report.*user here.*same verified HEAD'
+has "$ht" 'Only if.*origin.*fenced prompt.*affected files.*no new Return'
+
 case="Shared checkout refused"
 has "$ho" 'native.*worktree.*dependency and build caches'
 has "$ho" 'mounted.*ask for a native worktree.*do not build'

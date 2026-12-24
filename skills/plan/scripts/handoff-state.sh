@@ -39,6 +39,52 @@ done <<<"$remote"
 [ "$ref" != "$default" ] || die "feature branch needed"
 [ "$tip" = "$head" ] || die "remote does not hold this commit at the branch tip"
 
+# Resolve nested attributes without git-lfs. Keep the loop in this shell and
+# let pipefail catch any stage failing, even after partial output.
+shopt -s lastpipe
+assets=()
+git ls-files -z --stage |
+  while IFS= read -r -d '' entry; do
+    # With core.symlinks=false the worktree holds the link target as text.
+    [[ "$entry" == '120000 '* ]] && continue
+    printf '%s\0' "${entry#*$'\t'}" || exit 1
+  done |
+  git check-attr --cached -z --stdin filter |
+  while IFS= read -r -d '' path; do
+    IFS= read -r -d '' attr && IFS= read -r -d '' filter && [ "$attr" = filter ] || die "invalid LFS attributes"
+    if [[ "$filter" = lfs && ! -L "$path" ]]; then
+      [[ -f "$path" && -r "$path" ]] || die "missing LFS content: $path"
+      [ -s "$path" ] || continue
+      assets+=("$path")
+    fi
+    # A pointer can outlive its attribute, or look full to ls-files when
+    # the pointer has the same byte count as the object.
+    if [[ -f "$path" && ! -L "$path" ]] && {
+      IFS= read -r -d '' -n 8 prefix && [ "$prefix" = 'version ' ] &&
+        ! IFS= read -r -d '' -n 1024 pointer &&
+        [[ "$pointer" =~ ^https://(git-lfs|hawser)\.github\.com/spec/v1[[:space:]] &&
+           "$pointer" =~ $'\noid sha256:'[0-9a-f]{64}[[:space:]] &&
+           "$pointer" =~ $'\nsize '[0-9]+[[:space:]] ]]
+    } <"$path"; then
+      die "LFS pointer: $path"
+    fi
+  done || die "cannot check LFS attributes"
+
+lfs=no
+if [ "${#assets[@]}" -gt 0 ]; then
+  lfs=yes
+  listing="$(git lfs ls-files)" || die "git-lfs missing or LFS listing failed"
+  declare -A full=()
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[0-9a-f]+\ ([-*])\ (.+)$ ]] || die "invalid LFS listing for ${assets[0]}"
+    [ "${BASH_REMATCH[1]}" = '*' ] || die "LFS pointer: ${BASH_REMATCH[2]}"
+    full["${BASH_REMATCH[2]}"]=1
+  done <<<"$listing"
+  for path in "${assets[@]}"; do
+    [ "${full[$path]:-}" = 1 ] || die "missing LFS content: $path"
+  done
+fi
+
 if [ "$#" -eq 0 ]; then
   printf '%s %s\n' "${ref#refs/heads/}" "$head"
 elif [ "$1" = "$2" ]; then
@@ -46,3 +92,4 @@ elif [ "$1" = "$2" ]; then
 else
   git log --oneline "$2..$head" || die "cannot list added commits"
 fi
+printf 'lfs: %s\n' "$lfs"
