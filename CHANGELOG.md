@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.12.0](https://github.com/diblaze/solo/compare/solo--v2.11.0...solo--v2.12.0) (2026-12-24)
+
+
+### Features
+
+* **opencode:** install agents for model routes ([fd2ae67](https://github.com/diblaze/solo/commit/fd2ae67f07795725b3769be2f955ffc079df5cda))
+* **plan:** pick models by task and preference ([1b03fab](https://github.com/diblaze/solo/commit/1b03fab261f4db8c24678b783d97cdbed68306f4))
+* **review:** prefer eligible routed reviewers ([e84b599](https://github.com/diblaze/solo/commit/e84b599d554e59229b65642558a5deadcc3a1c7d))
+* **review:** record OpenCode editor evidence ([ba495b5](https://github.com/diblaze/solo/commit/ba495b53c26b4869ea6e4d16098b12510693021d))
+* **review:** route reviews by actual editors ([a4ddd67](https://github.com/diblaze/solo/commit/a4ddd67d73a9c818aad05c6ee15962800d104fb4))
+* **skills:** route work and bound escalation ([058d1c5](https://github.com/diblaze/solo/commit/058d1c5036a45f334d56b304eb5b7df250cb96a4))
+
 ## [2.11.0](https://github.com/diblaze/solo/compare/solo--v2.10.0...solo--v2.11.0) (2026-12-22)
 
 
