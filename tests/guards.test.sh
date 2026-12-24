@@ -306,6 +306,118 @@ has "$(step "$ex" 10)" 'named groups.*first handoff.*rewrite pushed commits.*--f
 has "$(step "$ex" 11)" 'partial turn.*no .*done.*no fold.*pr-ready'
 has "$(step "$ex" 11)" 'pushed.*--fixup'
 
+case="Unapproved app change goes to planning"
+app="$P/skills/appdev/SKILL.md"
+[ -s "$app" ] || fail "missing appdev skill"
+approval="$(section "$app" Approval Placement)"
+has "$approval" 'Status: approved'
+has "$approval" '/solo:plan.*targets.*placement'
+has "$approval" 'no prompt'
+
+case="Ordinary app work stays on Linux"
+placement="$(section "$app" Placement Capacity)"
+has "$placement" 'Linux.*backend.*UI code.*headless.*no handoff'
+
+case="Running UI goes to Windows"
+for t in 'interactive' 'GPU' 'heavy emulator' 'Windows-only'; do has "$placement" "Windows.*$t"; done
+
+case="Backend on Windows only on request"
+has "$placement" 'backend.*ask.*before moving'
+
+case="Workstation checks batched"
+has "$placement" 'one Windows turn.*unless.*later Linux'
+
+case="Heavy task checked against free capacity"
+capacity="$(section "$app" Capacity Targets)"
+has "$capacity" 'heavy or uncertain'
+for t in nproc uptime 'free -h' 'df -h' 'GPU only' swap; do has "$capacity" "$t"; done
+has "$capacity" 'Show.*free.*choice'
+has "$capacity" 'does not fit.*Windows'
+
+case="Light task not measured"
+has "$capacity" 'small headless.*Linux.*without.*capacity check'
+
+case="Capacity check changes nothing"
+has "$capacity" 'current machine only'
+has "$capacity" 'no benchmark.*no remote'
+has "$capacity" 'hardware details.*repository.*prompts'
+
+case="Busy server not overloaded"
+has "$capacity" 'Limit parallelism'
+has "$capacity" 'never stop.*restart.*reconfigure'
+has "$capacity" 'do not start.*fewer.*later.*Windows'
+
+case="No Mac configured"
+has "$placement" 'user.*Mac.*ready.*defer.*no setup'
+
+case="Ready Mac gets Apple work only"
+has "$placement" 'Mac only.*Apple'
+
+case="Optional target deferred"
+targets="$(section "$app" Targets Contract)"
+for t in passed failed 'not run' deferred; do has "$targets" "$t"; done
+has "$targets" 'optional.*deferred.*does not block'
+has "$targets" 'split.*optional.*Deferred: <check>, <reason>.*outside machine groups.*checkbox.*never tick'
+
+case="Required target blocks completion"
+has "$targets" 'required.*not passed.*open'
+has "$targets" 'explain why.*block completion'
+
+case="Stand-in does not count"
+has "$targets" 'browser.*Android.*iOS.*not run or deferred'
+
+case="UI handoff without a contract refused"
+contract="$(section "$app" Contract Evidence)"
+has "$contract" 'commit.*API contract.*fixtures'
+has "$contract" 'passing headless.*fixtures match'
+has "$contract" 'missing.*no outbound prompt'
+
+case="Contract mismatch returned"
+has "$contract" 'mismatch.*finding.*change neither.*contract.*backend'
+
+case="App without a backend"
+has "$contract" 'no backend.*no contract applies.*continue'
+
+case="Fixture with real data refused"
+has "$contract" 'secrets.*production.*real user data'
+has "$contract" 'fixtures.*prompts.*captures'
+has "$contract" 'replace.*synthetic'
+
+case="UI evidence complete"
+evidence="$(section "$app" Evidence Handoff)"
+has "$evidence" 'running.*returned commit'
+for t in commit target version command steps result capture; do has "$evidence" "Return.*$t"; done
+has "$evidence" 'review.*code.*covered.*reopen.*target checks.*before.*done'
+has "$evidence" 'send.*new.*commit.*fresh evidence'
+pr_review="$(section "$pr" 2 3)"
+has "$pr_review" 'slop.*review.*/solo:comments.*required target evidence.*stop before folding or publishing'
+has "$pr_review" 'rerun.*affected checks.*fresh evidence'
+has "$pr_review" 'active.*done.*untick.*set-status\.sh <slug> approved.*commit.*approved handoff.*completion'
+has "$pr_review" 'archived.*check-only.*verified fixup tip.*no archive edits.*no `/solo:execute`'
+
+case="Capture missing"
+has "$evidence" 'cannot start.*capture.*not run or failed.*reason'
+has "$evidence" 'no mock-up.*generated image'
+
+case="Repository without recorded commands"
+has "$targets" 'build.*run.*test.*Coding standard'
+has "$targets" 'ask.*/solo:standard.*never guess'
+
+case="App handoff request goes to appdev"
+has "$(fm "$P/evals/appdev/prompt.md")" '^max_turns: 1$'
+has "$(fm "$app")" 'description: .*web, mobile and desktop apps.*not games'
+turns="$(section "$app" Handoff)"
+has "$turns" 'plan/references/handoff\.md'
+has "$turns" 'handoff-state\.sh <returned-commit> <sent-commit>'
+has "$turns" 'check-only.*no edits or ticks.*sent commit'
+has "$turns" 'Reject.*check-only.*different commit'
+has "$turns" 'only the server ticks check-only.*after accepting'
+has "$turns" '/solo:execute.*named groups'
+has "$turns" 'server.*/solo:execute.*without.*group'
+for s in plan execute pr-ready; do
+  [ -f "$P/evals/appdev/graders/not-$s.md" ] || fail "appdev case does not refuse $s"
+done
+
 case="Large change planned as a stack"
 planner="$(cat "$P/agents/planner.md")"
 has "$planner" '\(PR n, ~N lines\)'
@@ -554,7 +666,7 @@ done
 case="Boundary pair without a guard refused"
 for pair in "slop refactor" "slop review" "refactor review" "investigate research" "investigate gap-analysis" \
   "research gap-analysis" "plan ship" "docs adr" "docs map" "adr map" "issues plan" \
-  "brainstorm plan" "brainstorm research" "comments review"; do
+  "brainstorm plan" "brainstorm research" "comments review" "appdev plan" "appdev execute" "appdev pr-ready"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || [ -f "$ev/$b/graders/not-$a.md" ] || fail "no guard between $a and $b"
 done
@@ -562,7 +674,7 @@ done
 case="Chaining skill without a guard refused"
 # A skill that chains into the expected one would fire it too, so its case must refuse the chaining skill.
 for pair in "slop pr-ready" "slop execute" "review pr-ready" "review execute" "execute ship" "pr-ready ship" \
-  "writer docs" "writer adr" "writer pr-ready" "pr-ready comments"; do
+  "writer docs" "writer adr" "writer pr-ready" "pr-ready comments" "plan appdev" "execute appdev" "pr-ready appdev"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || fail "$a case does not refuse $b, which chains into $a"
 done
