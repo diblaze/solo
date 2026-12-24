@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: outcomes.sh add <session> <level> <pass|fail|blocked|error> [--label label] [--after fail|error]
+#        outcomes.sh review <session> <crit> <warn> <cut> <editor|mixed|unknown> <agent> (reduced turns on stdin)
 set -euo pipefail
 
 model_re='[A-Za-z0-9_][A-Za-z0-9_.:-]*(/[A-Za-z0-9_@~][A-Za-z0-9_.:@~-]*)+'
@@ -17,6 +18,10 @@ turns() {
          | {model, variant:(.variant | if token then . else null end)}),
        start:(.start | millis), end:(.end | millis)};
   '
+  if [[ $role == reviewer ]]; then
+    jq -c --arg model "$model_re" "$filter"'turn'
+    return
+  fi
   while :; do
     page=$(opencode api get "/api/session/$session/message?type=assistant&$query" | jq -ce --arg model "$model_re" "$filter"'
       require((.data | type == "array") and (.cursor | type == "object" and has("next")))
@@ -34,9 +39,11 @@ turns() {
 }
 
 selected() {
-  local agent file pin
-  agent=$(opencode api get "/api/session/$session" | jq -er '
-    .data.agent | select(test("\\Asolo/implementer(-[a-z0-9-]+)?\\z"))') || return 1
+  local agent=${1:-} file pin
+  if [[ $role == implementer ]]; then
+    agent=$(opencode api get "/api/session/$session" | jq -er '
+      .data.agent | select(test("\\Asolo/implementer(-[a-z0-9-]+)?\\z"))') || return 1
+  fi
   [[ $agent =~ ^solo/$role(-[a-z0-9-]+)?$ ]] || return 1
   file="$cfg/agents/$agent.md"
   [[ -f $file && ! -L $file ]] || return 1
@@ -77,11 +84,17 @@ case ${1:-} in
     done
     fields=$(jq -cn --arg level "$level" --arg result "$result" --arg label "$label" --arg after "$after" '
       {type:"attempt",$level,$result,label:($label | select(. != "") // null),after:($after | select(. != "") // null)}') ;;
+  review)
+    role=reviewer
+    [[ $# == 7 && $3 =~ ^[0-9]+$ && $4 =~ ^[0-9]+$ && $5 =~ ^[0-9]+$ ]] || warn "invalid review counts"
+    [[ $6 =~ ^(mixed|unknown|$model_re)$ ]] || warn "invalid editor"
+    fields=$(jq -cn --arg crit "$3" --arg warn "$4" --arg cut "$5" --arg editor "$6" '
+      {type:"review",crit:($crit|tonumber),warn:($warn|tonumber),cut:($cut|tonumber),$editor}') ;;
   *) warn "invalid operation" ;;
 esac
 
 id=$(git hash-object --stdin <<<"$session")
-pin=$(selected) || pin=null
+pin=$(selected "${7:-}") || pin=null
 metadata=$(turns | jq -sc '
   {actual:(if length > 0 then map(.actual) | unique else null end),
    elapsed:(if (.[0].start != null and .[-1].end != null and .[-1].end >= .[0].start)

@@ -6,6 +6,7 @@ set -euo pipefail
 
 die() { echo "editors.sh: $*" >&2; exit 2; }
 op=${1:-} ref=${2:-} hard="" failed=""
+dir="$(cd "$(dirname "$0")" && pwd)"
 case $op in
   record|verify)
     if [[ $op == verify ]]; then
@@ -18,7 +19,6 @@ case $op in
     [[ $session =~ ^ses_[A-Za-z0-9_-]+$ || ($op == record && $session == unknown) ]] || die "invalid session ID" ;;
   route)
     [[ $# -ge 2 ]] || die "missing base"
-    dir="$(cd "$(dirname "$0")" && pwd)"
     shift 2
     while (( $# )); do
       case $1 in
@@ -105,12 +105,19 @@ messages() {
       def require(ok): if ok then . else error("invalid evidence") end;
       def nonempty: type == "string" and length > 0;
       def model: .model | require((.providerID | nonempty) and (.id | nonempty)) | .providerID + "/" + .id;
+      def token: nonempty and test("\\A[A-Za-z0-9_][A-Za-z0-9_.:-]*\\z");
+      def millis: if type == "number" and . >= 0 then . else null end;
       def review:
         ([.content[] | select(.type == "text") | .text | require(type == "string")]
           | join("") | gsub("[`*]"; "")) as $text
-        | require(.agent | nonempty) | {model: model, matches: (.agent == $expected), valid:
-            (.finish == "stop" and
-             ($text | split("\n") | any(.[]; test("^\\s*(No findings\\.\\s*$|.+:[0-9]+(-[0-9]+)?(,\\s*[0-9]+(-[0-9]+)?)*: (CRIT|WARN|CUT):\\s*\\S)"))) and
+        | [$text | split("\n")[] | scan("^\\s*(?:No findings\\.\\s*$|.+?:[0-9]+(?:-[0-9]+)?(?:,\\s*[0-9]+(?:-[0-9]+)?)*: (CRIT|WARN|CUT):\\s*\\S)") | .[0]] as $lines
+        | require(.agent | nonempty) | {model: model, matches: (.agent == $expected),
+          actual:{model:(if (.model.providerID | token) and (.model.id | split("/") |
+                    all(.[]; test("\\A[A-Za-z0-9_@~][A-Za-z0-9_.:@~-]*\\z"))) then model else null end),
+                  variant:(.model.variant | if token then . else null end)},
+          start:((try .time.created catch null) | millis), end:((try .time.completed catch null) | millis),
+          counts: [("CRIT","WARN","CUT") as $severity | $lines | map(select(. == $severity)) | length],
+          valid: (.finish == "stop" and ($lines | length > 0) and
              ((.agent | startswith("solo/reviewer") | not) or ($text | test("(^|\\n)[ \\t]*Checked:\\s*\\S"))))};
       def edits:
         . as $turn | .content[] | require(.type | nonempty)
@@ -251,13 +258,15 @@ fi
 result="not independent"
 review='{}'
 if ! info="$(opencode api get "/api/session/$session" 2>/dev/null |
-  jq -ce --arg id "$session" '.data | select(.id == $id and has("outcome")) | {parentID,outcome}' 2>/dev/null)"; then
+  jq -ce --arg id "$session" '.data | select(.id == $id and has("outcome")) | {parentID,outcome,
+    agent:(.agent | if type == "string" and test("\\Asolo/reviewer(-[a-z0-9-]+)?\\z") then . else "" end)}' 2>/dev/null)"; then
   reason="reviewer session unavailable"
 elif ! jq -e --arg parent "$parent" '.parentID == $parent and $parent != ""' <<<"$info" >/dev/null; then
   reason="reviewer is not a child of this session"
 elif ! jq -e '.outcome == "succeeded"' <<<"$info" >/dev/null; then
   result="no review ran" reason="reviewer did not succeed"
-elif ! review="$(messages 2>/dev/null | jq -cs '{models: ([.[].model] | unique), matches: all(.[]; .matches), valid: last.valid}')"; then
+elif ! review="$(messages 2>/dev/null | jq -cs '{models: ([.[].model] | unique), matches: all(.[]; .matches),
+  valid: last.valid, counts: last.counts, actual: (map(.actual) | unique), start: first.start, end: last.end}')"; then
   review='{}' reason="reviewer turns unavailable or incomplete"
 elif ! jq -e '.matches' <<<"$review" >/dev/null; then
   result="no review ran" reason="reviewer agent differs from expected agent"
@@ -265,6 +274,16 @@ elif ! jq -e '.valid' <<<"$review" >/dev/null; then
   result="no review ran" reason="missing or incomplete final review"
 else
   result="independent" reason="verified child and distinct families"
+  if IFS=$'\t' read -r crit warn cut editor < <(jq -r --argjson review "$review" --slurpfile state "$tmp/state" '
+    (if (.editors | length) > 1 then "mixed"
+     elif (.editors | length) == 1 and all($state[]; (.new or .gap or .blob == "") | not) then .editors[0].model
+     else "unknown" end) as $editor
+    | ($review.counts + [$editor]) | @tsv' "$tmp/editors" 2>/dev/null); then
+    jq -c '{actual:.actual[], start, end}' <<<"$review" |
+      bash "$dir/../../plan/scripts/outcomes.sh" review "$session" "$crit" "$warn" "$cut" "$editor" "$(jq -r .agent <<<"$info")" || :
+  else
+    echo "editors.sh: could not prepare review outcome" >&2
+  fi
 fi
 jq -c --rawfile aliases "$aliases" --argjson review "$review" --arg session "$session_model" \
   --arg status "$result" --arg reason "$reason" "$family"'
