@@ -12,6 +12,8 @@ cat >"$tmp/bin/opencode" <<'STUB'
 echo "$3" >>"$HOME/calls"
 case "$3" in
   */ses_model*/message*) jq -n --arg p "$provider" --arg m "$model" '{data:[{type:"assistant",model:{providerID:$p,id:$m}}],cursor:{next:null}}' ;;
+  */ses_single*/message*) echo '{"data":[{"type":"assistant","model":{"providerID":"mock","id":"gpt-large","variant":"high"}}],"cursor":{"next":null}}' ;;
+  */ses_other*/message*) echo '{"data":[{"type":"assistant","model":{"providerID":"mock","id":"other","variant":"low"}}],"cursor":{"next":null}}' ;;
   */ses_empty/message*) echo '{"data":[],"cursor":{"next":null}}' ;;
   */ses_bad/message*) echo '{"data":[{"type":"assistant","model":{"providerID":"mock","id":"../private/file","variant":{"text":"private"}}}],"cursor":{"next":null}}' ;;
   */ses_partial/*cursor=*) exit 1 ;;
@@ -91,13 +93,65 @@ for pref in 'outcomes off # private' 'outcomes' 'outcomes off extra' 'outcomes t
   [[ ! -s $HOME/calls && $(<"$log") == "$before" ]] || fail "$pref"
 done
 rm "$XDG_CONFIG_HOME/opencode/solo-models"
+
+add ses_single hard pass --label contract
+add ses_single hard fail --label contract
+add ses_single2 hard blocked --label contract
+add ses_single3 hard fail --label contract --after error
+add ses_single4 hard pass --label contract --after fail
+add ses_other hard error --label contract
 review() { bash "$script" review "$@" solo/reviewer <<<'{"actual":{"model":"vertex/claude-sonnet@20250929","variant":"low"}}'; }
 review ses_other1 1 2 0 mixed
 review ses_other2 0 0 1 mixed
-review ses_other3 0 1 0 openrouter/openai/gpt-5
+review ses_other3 0 1 0 cloudflare-workers-ai/@cf/openai/gpt-oss-120b
 before=$(<"$log")
 for bad in 'mock/../private' 'mock/a b' $'mock/a\nmock/private'; do
   review ses_unsafe 0 0 0 "$bad" 2>"$tmp/warning"
   [[ $(<"$log") == "$before" && $(<"$tmp/warning") == *editor* ]] || fail "unsafe editor"
 done
+
+echo 'outcomes off' >"$XDG_CONFIG_HOME/opencode/solo-models"
+: >"$HOME/calls"
+
+case="Counts shown"
+stats=$(bash "$script" stats)
+row() { rg -Fxq -- "$1" <<<"$stats" || fail "missing row: $1"; }
+row 'attempt hard contract mock/gpt-large#high first n=2 pass=1 fail=0 blocked=1 error=0'
+row 'attempt hard contract mock/gpt-large#high retry n=1 pass=0 fail=1 blocked=0 error=0'
+row 'attempt hard contract mock/gpt-large#high escalation n=1 pass=1 fail=0 blocked=0 error=0'
+row 'attempt hard contract mock/other#low first n=1 pass=0 fail=0 blocked=0 error=1'
+row 'attempt hard contract mixed first n=1 pass=1 fail=0 blocked=0 error=0'
+row 'attempt light - unknown first n=3 pass=0 fail=0 blocked=0 error=3'
+row 'attempt hard - openrouter/openai/gpt-5 first n=1 pass=1 fail=0 blocked=0 error=0'
+row 'attempt hard - openrouter/~openai/gpt-sol-latest first n=1 pass=1 fail=0 blocked=0 error=0'
+row 'attempt hard - vertex/claude-sonnet@20250929 first n=1 pass=1 fail=0 blocked=0 error=0'
+row 'review vertex/claude-sonnet@20250929#low editor=mixed n=2 reported CRIT=1 WARN=2 CUT=1'
+row 'review vertex/claude-sonnet@20250929#low editor=cloudflare-workers-ai/@cf/openai/gpt-oss-120b n=1 reported CRIT=0 WARN=1 CUT=0'
+[[ $stats != *%* && $(<"$XDG_CONFIG_HOME/opencode/solo-models") == 'outcomes off' ]] || fail preferences
+
+case="Damaged record skipped"
+valid=$stats
+jq -c 'select(.type == "review") | .editor = "mock/../private"' "$log" >"$tmp/bad"
+{ echo broken; cat "$tmp/bad" "$log"; } >"$tmp/damaged"
+mv "$tmp/damaged" "$log"
+stats=$(bash "$script" stats)
+[[ $stats == "$valid"$'\nskipped=4' ]] || fail "$stats"
+
+case="Invalid stats and clear requests diagnose failure"
+reject() {
+  if bash "$script" "$@" 2>"$tmp/error"; then fail "accepted $*"; fi
+  [[ -s $tmp/error ]] || fail "silent $*"
+}
+for op in stats clear; do
+  reject "$op" extra
+  XDG_STATE_HOME=relative reject "$op"
+  XDG_STATE_HOME="$log" reject "$op"
+done
+
+case="Records cleared"
+bash "$script" clear
+[[ ! -e $log ]] || fail retained
+
+case="No records"
+[[ $(bash "$script" stats) == 'No records.' && ! -s $HOME/calls ]] || fail empty
 echo "outcomes tests passed"

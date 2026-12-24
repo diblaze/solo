@@ -1,10 +1,59 @@
 #!/usr/bin/env bash
 # Usage: outcomes.sh add <session> <level> <pass|fail|blocked|error> [--label label] [--after fail|error]
 #        outcomes.sh review <session> <crit> <warn> <cut> <editor|mixed|unknown> <agent> (reduced turns on stdin)
+#        outcomes.sh stats | clear
 set -euo pipefail
 
 model_re='[A-Za-z0-9_][A-Za-z0-9_.:-]*(/[A-Za-z0-9_@~][A-Za-z0-9_.:@~-]*)+'
 log="${XDG_STATE_HOME:-$HOME/.local/state}/solo/routing-outcomes.jsonl"
+case ${1:-} in
+  stats|clear)
+    [[ $# == 1 ]] || { echo "usage: outcomes.sh $1" >&2; exit 1; }
+    [[ $log == /* ]] || { echo "outcomes.sh: expected absolute state path" >&2; exit 1; }
+    dir=${log%/*}
+    while [[ -n $dir && ! -e $dir && ! -L $dir ]]; do dir=${dir%/*}; done
+    [[ -d ${dir:-/} && -x ${dir:-/} && ! -L $log && (! -e $log || -f $log) ]] ||
+      { echo "outcomes.sh: invalid state file" >&2; exit 1; }
+    if [[ $1 == clear ]]; then rm -f -- "$log"; exit 0; fi
+    if [[ ! -e $log ]]; then echo "No records."; exit 0; fi
+    jq -Rn -r --arg model "$model_re" '
+      def matches(re): type == "string" and test(re);
+      def model: matches("\\A" + $model + "\\z");
+      def count: type == "number" and isfinite and . >= 0 and . == floor;
+      def identity:
+        (.model | model) and has("variant") and
+        (.variant == null or (.variant | matches("\\A[A-Za-z0-9_][A-Za-z0-9_.:-]*\\z")));
+      def valid:
+        (.id | matches("^[a-f0-9]{40}([a-f0-9]{24})?\\z")) and
+        has("actual") and (.actual == null or (.actual | type == "array" and length > 0 and all(.[]; identity))) and
+        (if .type == "attempt" then
+           (.level | matches("^(light|normal|hard|heavy)\\z")) and
+           has("label") and (.label == null or (.label | matches("^[a-z][a-z0-9-]*\\z"))) and
+           (.result | matches("^(pass|fail|blocked|error)\\z")) and
+           has("after") and (.after == null or .after == "error" or .after == "fail")
+         else .type == "review" and (.editor == "mixed" or .editor == "unknown" or (.editor | model))
+           and all(.crit,.warn,.cut; count) end);
+      def actual:
+        if .actual == null then "unknown" elif (.actual | length) > 1 then "mixed"
+        else .actual[0] | .model + (if .variant then "#" + .variant else "" end) end;
+      def key:
+        if .type == "attempt" then
+          [.type,.level,(.label // "-"),actual,
+           (if .after == "error" then "retry" elif .after == "fail" then "escalation" else "first" end)]
+        else [.type,actual,"editor=" + .editor] end;
+      def total(result): map(select(.result == result)) | length;
+      [inputs | try (fromjson | if valid then . else null end) catch null]
+      | (map(select(. == null)) | length) as $skipped
+      | map(select(. != null)) | unique_by(.id)
+      | (if length == 0 then "No records." else
+           group_by(key)[] | (.[0] | key | join(" ")) + " n=\(length) " +
+           (if .[0].type == "attempt" then
+              "pass=\(total("pass")) fail=\(total("fail")) blocked=\(total("blocked")) error=\(total("error"))"
+            else "reported CRIT=\(map(.crit)|add) WARN=\(map(.warn)|add) CUT=\(map(.cut)|add)" end)
+         end), (if $skipped > 0 then "skipped=\($skipped)" else empty end)
+    ' "$log"
+    exit 0 ;;
+esac
 
 # Only validated model metadata and timestamps leave the API pipe.
 turns() {
