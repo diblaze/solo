@@ -10,9 +10,9 @@
 - [x] 2.2 `review` in `outcomes.sh`; `verify` in `skills/review/scripts/editors.sh` counts severity lines and calls it (E4, E5, E6); update the "Neither writes evidence" sentence in `README.md` (E13); verify: `bash skills/review/scripts/editors.test.sh` and `bash opencode/install.test.sh`
 
 ## 3. Counts can be read and cleared
-- [ ] 3.1 Failing cases in `skills/plan/scripts/outcomes.test.sh`: "Counts shown" (also a repeated ID counted once), "No records", "Damaged record skipped", "Records cleared"
-- [ ] 3.2 `stats` and `clear` in `outcomes.sh` (E9, E12); verify: the cases above pass
-- [ ] 3.3 README: script table row, test list, and a short note on what is stored, where, `outcomes off`, `clear` and the installed script path (E12)
+- [x] 3.1 Failing cases in `skills/plan/scripts/outcomes.test.sh`: "Counts shown" (also a repeated ID counted once), "No records", "Damaged record skipped", "Records cleared"
+- [x] 3.2 `stats` and `clear` in `outcomes.sh` (E9, E12); verify: the cases above pass
+- [x] 3.3 README: script table row, test list, and a short note on what is stored, where, `outcomes off`, `clear` and the installed script path (E12)
 
 ## 4. Check
-- [ ] 4.1 `lefthook run pre-push --all-files` (E14)
+- [x] 4.1 `lefthook run pre-push --all-files` (E14)
