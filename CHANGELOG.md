@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.13.0](https://github.com/diblaze/solo/compare/solo--v2.12.0...solo--v2.13.0) (2026-12-25)
+
+
+### Features
+
+* **appdev:** route app work across machines ([e1ea855](https://github.com/diblaze/solo/commit/e1ea855493b70c45a17110ad9629509facbb489d))
+* **execute:** record local implementer outcomes ([e9a4839](https://github.com/diblaze/solo/commit/e9a483903902037725497fce6f9d96a7baf9f108))
+* **gamedev:** coordinate playtests across machines ([0c8e69f](https://github.com/diblaze/solo/commit/0c8e69f81101f9a3bbe642c487fbf840f0d7eb9e))
+* **plan:** show and clear local outcome counts ([ea4da98](https://github.com/diblaze/solo/commit/ea4da98ce9ce194636c68ea75e57d9405b16998c))
+* **plan:** verify cross-machine handoffs ([9b624c3](https://github.com/diblaze/solo/commit/9b624c3578e7d6ce3aa60c53deadc9bba3f73e2b))
+* **plan:** verify LFS content at handoff ([3295aa4](https://github.com/diblaze/solo/commit/3295aa4a08103c69317717022c48aedfe1fc39c6))
+* **review:** record verified finding counts ([6fb6656](https://github.com/diblaze/solo/commit/6fb66563ba8692c41e56c299afbe17457827a462))
+
 ## [2.12.0](https://github.com/diblaze/solo/compare/solo--v2.11.0...solo--v2.12.0) (2026-12-24)
 
 
