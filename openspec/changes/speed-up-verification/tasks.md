@@ -13,9 +13,9 @@
   All six runs passed the same 16 suites on the development tree before the final review fixes, using direct Node and jq binaries. Serial: 105.666, 108.297, 109.079 seconds (median 108.297). Paired: 71.027, 63.354, 70.821 seconds (median 70.821).
 
 ## 3. Use verification time without advancing the gate (PR 2, ~80 lines)
-- [ ] 3.1 Add `opencode/install.test.sh::background_gate` for "Report prepared while checking", "No reliable background completion" and "No current success"; assert instructions in source and temporary generated skills, including quoted paths and installed verifier parity (E3, E8).
-- [ ] 3.2 Add `opencode/install.test.sh::final_gate` for "History changes after verification", "Merge evidence incomplete" and "Separate decisions on verified work"; assert source and generated ordering, full review, dry runs and distinct consent (E5–E8).
-- [ ] 3.3 Update `skills/execute/SKILL.md` steps 10–11 and `skills/pr-ready/SKILL.md` sections 3–6: place range checks after final edits, overlap only read-only prep, wait for current success, show results with each existing decision and block stale writes. Document in `README.md` (E2–E6); verify: `bash opencode/install.test.sh && bash tests/guards.test.sh` with no live install.
+- [x] 3.1 Add `opencode/install.test.sh::background_gate` for "Report prepared while checking", "No reliable background completion" and "No current success"; assert instructions in source and temporary generated skills, including quoted paths and installed verifier parity (E3, E8).
+- [x] 3.2 Add `opencode/install.test.sh::final_gate` for "History changes after verification", "Merge evidence incomplete" and "Separate decisions on verified work"; assert source and generated ordering, full review, dry runs and distinct consent (E5–E8).
+- [x] 3.3 Update `skills/execute/SKILL.md` steps 10–11 and `skills/pr-ready/SKILL.md` sections 3–6: place range checks after final edits, overlap only read-only prep, wait for current success, show results with each existing decision and block stale writes. Document in `README.md` (E2–E6); verify: `bash opencode/install.test.sh && bash tests/guards.test.sh` with no live install.
 
 ## 4. Bind publication to the approved commits (PR 2, ~400 lines)
 - [ ] 4.1 Require approved base and head IDs on writes in the open and merge helpers. Test "Publication range changed", "Merge range changed", "Head replaced after preflight" and unchanged dry runs with `bash skills/pr-ready/scripts/open-pr.test.sh`.

@@ -14,6 +14,45 @@ export PATH="$tmp/bin:$PATH" CATALOG="$tmp/catalog"
 unset SOLO_REGION
 
 fail() { echo "FAIL: $case: $*" >&2; exit 1; }
+
+background_gate() {
+  local case skill
+  for skill in "$1" "$2"; do
+    case="Report prepared while checking: $skill"
+    rg -qi 'main session.*background.*isolated.*host completion' "$skill" || fail "untracked background check"
+    rg -qi 'only draft.*in memory.*do not edit, mark work complete or publish' "$skill" || fail "unsafe overlap"
+    case="No reliable background completion: $skill"
+    rg -qi 'cancel and settle the whole job.*otherwise.*foreground' "$skill" || fail "missing foreground fallback"
+    case="No current success: $skill"
+    rg -qi 'pending, lost, cancelled, failed or stale.*stop.*current run succeeds' "$skill" || fail "missing result guard"
+    [[ $(rg 'verify-commits\.sh' "$skill") == *"\`$3 <base> -- bash -c '<install deps> && <check>'\`"* ]] || fail "wrong verifier path or arguments"
+  done
+}
+
+final_gate() {
+  local case ex pr ask="$3"
+  ex="$(<"$1")" pr="$(<"$2")"
+  case="History changes after verification: $1"
+  [[ ${ex%%verify-commits.sh*} == *'9. Invoke '*'review <base>'*'Commit the status change'* &&
+     $ex == *'verify-commits.sh'*'Report:'* ]] || fail "verify after status commit and before report"
+  rg -qi 'partial turn.*final verification' "$1" || fail "partial turn bypasses verification"
+  rg -qi 'before reporting.*base.*head.*required commands.*verify.*again' "$1" || fail "stale report"
+  case="History changes after verification: $2"
+  [[ ${pr%%verify-commits.sh*} == *'## 2.'*'Invoke '*'review <base>'*'full diff'*'--autosquash'*'fold.sh'*'commits the result alone'* &&
+     $pr == *'verify-commits.sh'*'open-pr.sh'*'<base> --title'* ]] || fail "verify after full review, regroup and fold"
+  rg -qi 'before.*question.*write.*base.*head.*required commands' "$2" || fail "missing freshness check"
+  rg -qi 'discard.*approval.*reverify.*final range.*refresh.*preview' "$2" || fail "stale approval"
+  case="Merge evidence incomplete: $2"
+  [[ $pr == *'## 6.'*'PR head and base'*'required CI'*'pass'*'merge-pr.sh'*'merge / stop'* ]] || fail "merge before current CI"
+  rg -qi 'mismatch.*missing.*unsuccessful.*withhold.*merge question' "$2" || fail "incomplete results allow merge"
+  case="Separate decisions on verified work: $2"
+  [[ $pr == *'open-pr.sh'*'<base> --title'*'--dry-run'*'results'*"$ask: push and open / stop"*'only on yes'*'## 6.'* &&
+     $pr == *'merge-pr.sh'*'<n> --dry-run'*'results'*"$ask: merge / stop"*'only on yes'* &&
+     $pr == *'run the rebase'*'verify'*'results'*'lease push'*"$ask before each lease push"*'only on yes'* ]] || fail "missing preview or separate consent"
+}
+background_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md" '${CLAUDE_SKILL_DIR}/../plan/scripts/verify-commits.sh'
+final_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md" AskUserQuestion
+
 # fresh: a new empty HOME, and a catalog where provider acme lists every tier.
 fresh() {
   HOME="$(mktemp -d "$tmp/h.XXXX")" XDG_CONFIG_HOME=""
@@ -355,6 +394,9 @@ fresh
 export XDG_CONFIG_HOME="$HOME/my config"
 S="$XDG_CONFIG_HOME/opencode/skills"
 install 0
+background_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md" "'$S/solo-plan/scripts/verify-commits.sh'"
+final_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md" 'the question tool'
+cmp "$R/skills/plan/scripts/verify-commits.sh" "$S/solo-plan/scripts/verify-commits.sh"
 span="$(rg -o -N "\`'[^\`]*/review-md\.sh' --base <ref>\`" "$S/solo-review/SKILL.md" | head -1 || true)"
 [ -n "$span" ] || fail "review-md.sh command not quoted: $(rg -n 'review-md' "$S/solo-review/SKILL.md")"
 span="${span//\`/}"
