@@ -15,9 +15,11 @@ unset SOLO_REGION
 
 fail() { echo "FAIL: $case: $*" >&2; exit 1; }
 
+# background_gate <execute skill> <pr-ready skill> <verify-commits.sh as the text names it>
 background_gate() {
-  local case skill
+  local case skill base='<ref>'
   for skill in "$1" "$2"; do
+    [ "$skill" = "$1" ] || base='<base-id>' # what gets published is checked against the fetched base
     case="Report prepared while checking: $skill"
     rg -qi 'main session.*background.*isolated.*host completion' "$skill" || fail "untracked background check"
     rg -qi 'only draft.*in memory.*do not edit, mark work complete or publish' "$skill" || fail "unsafe overlap"
@@ -25,13 +27,17 @@ background_gate() {
     rg -qi 'cancel and settle the whole job.*otherwise.*foreground' "$skill" || fail "missing foreground fallback"
     case="No current success: $skill"
     rg -qi 'pending, lost, cancelled, failed or stale.*stop.*current run succeeds' "$skill" || fail "missing result guard"
-    [[ $(rg 'verify-commits\.sh' "$skill") == *"\`$3 <base> -- bash -c '<install deps> && <check>'\`"* ]] || fail "wrong verifier path or arguments"
+    [[ $(rg 'verify-commits\.sh' "$skill") == *"\`$3 $base -- bash -c '<install deps> && <check>'\`"* ]] || fail "wrong verifier path or arguments"
   done
 }
 
+# final_gate <execute skill> <pr-ready skill> <question tool> <open-pr.sh> <merge-pr.sh>, scripts as the text names them.
+# Consent strings are matched whole: a wildcard inside one could be met by the next decision's text.
 final_gate() {
-  local case ex pr ask="$3"
+  local case ex pr s5 s6 ask="$3" ids='--base-id <base-id> --head-id <head-id> --dry-run' fresh='the freshness check'
   ex="$(<"$1")" pr="$(<"$2")"
+  s5="${pr#*$'\n## 5.'}" s6="${pr#*$'\n## 6.'}"
+  s5="${s5%%$'\n## 6.'*}"
   case="History changes after verification: $1"
   [[ ${ex%%verify-commits.sh*} == *'9. Invoke '*'review <base>'*'Commit the status change'* &&
      $ex == *'verify-commits.sh'*'Report:'* ]] || fail "verify after status commit and before report"
@@ -39,19 +45,57 @@ final_gate() {
   rg -qi 'before reporting.*base.*head.*required commands.*verify.*again' "$1" || fail "stale report"
   case="History changes after verification: $2"
   [[ ${pr%%verify-commits.sh*} == *'## 2.'*'Invoke '*'review <base>'*'full diff'*'--autosquash'*'fold.sh'*'commits the result alone'* &&
-     $pr == *'verify-commits.sh'*'open-pr.sh'*'<base> --title'* ]] || fail "verify after full review, regroup and fold"
-  rg -qi 'before.*question.*write.*base.*head.*required commands' "$2" || fail "missing freshness check"
+     $s5 == *'verify-commits.sh'*'open-pr.sh'* ]] || fail "verify after full review, regroup and fold"
+  [[ ${s5%%verify-commits.sh*} == *'`git fetch origin +refs/heads/<base>:refs/remotes/origin/<base>`'*'`<base-id>` = `git rev-parse refs/remotes/origin/<base>`'*'`<head-id>` = `git rev-parse HEAD`'* ]] \
+    || fail "publication base not fetched before verification"
+  rg -qi 'freshness check.*before each question and again after the yes, before each write.*fetch.*base.*`refs/remotes/origin/<base>`.*head.*required commands' "$2" || fail "missing freshness check"
   rg -qi 'discard.*approval.*reverify.*final range.*refresh.*preview' "$2" || fail "stale approval"
   case="Merge evidence incomplete: $2"
-  [[ $pr == *'## 6.'*'PR head and base'*'required CI'*'pass'*'merge-pr.sh'*'merge / stop'* ]] || fail "merge before current CI"
+  [[ $s6 == *'PR head and base'*'required CI'*'pass'*'merge-pr.sh'*'merge / stop'* ]] || fail "merge before current CI"
   rg -qi 'mismatch.*missing.*unsuccessful.*withhold.*merge question' "$2" || fail "incomplete results allow merge"
   case="Separate decisions on verified work: $2"
-  [[ $pr == *'open-pr.sh'*'<base> --title'*'--dry-run'*'results'*"$ask: push and open / stop"*'only on yes'*'## 6.'* &&
-     $pr == *'merge-pr.sh'*'<n> --dry-run'*'results'*"$ask: merge / stop"*'only on yes'* &&
-     $pr == *'run the rebase'*'verify'*'results'*'lease push'*"$ask before each lease push"*'only on yes'* ]] || fail "missing preview or separate consent"
+  [[ $s5 == *"\`$4 <base> --title \"<type(scope): subject>\" --body-file <file> $ids\`"*'results'*"$ask: push and open / stop."* &&
+     $s6 == *"\`$5 <n> $ids\`"*'results'*"$ask: merge / stop."*'run the rebase'*'verify'*'results'*'lease push'*"$ask before each lease push."* ]] \
+    || fail "missing preview or separate consent"
+  case="Freshness checked before and after consent: $2"
+  [[ $s5 == *"$fresh, then $ask: push and open / stop. Continue only on yes: run $fresh again, then the same command with the same IDs"* ]] || fail "push and open"
+  [[ $s6 == *"$fresh, then $ask: merge / stop. Continue only on yes: run $fresh again, then the same command with the same IDs"* ]] || fail "merge"
+  [[ $s6 == *"$fresh, then $ask before each lease push. Continue only on yes: run $fresh again, then push exactly that ID"* ]] || fail "child lease push"
+  case="Rebased child pushed by its approved ID: $2"
+  [[ $s6 == *'run the rebase'*'`<child-base-id>` = `git rev-parse refs/remotes/origin/<base>`'*'`<child-head-id>` = `git rev-parse refs/heads/<child>`'*'verify'*'`git push --force-with-lease origin <child-head-id>:refs/heads/<child>`'*"$ask before each lease push"* &&
+     ${s6%%'run the rebase'*} != *'git rev-parse refs/heads/<child>'* ]] || fail "ID not taken after the rebase, or not the one pushed"
+}
+# review_gate <review skill>: the base is read only by the full name step 1 sets, which no tag can shadow.
+review_gate() {
+  local case="Tag cannot replace the review base: $1" uses
+  rg -qF 'with any `refs/remotes/origin/` or `origin/` prefix stripped. `git fetch origin +refs/heads/<base>:refs/remotes/origin/<base>`, then use the full name `refs/remotes/origin/<base>` as `<ref>` in every step (no `origin` remote: `refs/heads/<base>`)' "$1" || fail "base not normalized, fetched and named in full"
+  rg -qF 'with: `<ref>` as base' "$1" || fail "reviewer not given the full name"
+  uses="$(rg -o -N -r '$1$2' "(?:--base|editors\.sh'? (?:record|route|verify)) ([^ \`]+)|([^ \`]+)\.\.\.HEAD" "$1" | sort -u)"
+  [ "$uses" = '<ref>' ] || fail "base read by another name: $uses"
+}
+# base_gate <execute skill> <pr-ready skill>: every git range gets a full ref name, so no tag can shrink the diff
+# that lets the small-fix lane skip the review.
+base_gate() {
+  local case="Tag cannot replace the base: $1" pr lane skill uses
+  rg -qF "\`<ref>\` is that branch's full name, \`refs/heads/<base>\`" "$1" || fail "base not named in full"
+  case="Tag cannot pick the small-fix lane: $2"
+  pr="$(<"$2")" lane="${pr#*$'\n## 0.'}"
+  [[ ${pr%%$'\n## 0.'*} == *'`git fetch origin +refs/heads/<base>:refs/remotes/origin/<base>`'*'`refs/remotes/origin/<base>` as `<ref>`'* ]] || fail "base not fetched and named in full before the lane is chosen"
+  [[ ${lane%%$'\n## 1.'*} == *'`git rev-list --count <ref>..HEAD`'*'`git diff --shortstat <ref>...HEAD`'* ]] || fail "lane not sized against the full ref"
+  # The merge base, not the ref: re-committing on a base that moved on would revert it.
+  [[ $pr == *'`git reset --soft "$(git merge-base <ref> HEAD)"`'* ]] || fail "regroup does not start at the merge base"
+  for skill in "$1" "$2"; do
+    case="Tag cannot replace the base: $skill"
+    rg -qF 'scope = `git diff --name-only <ref>...HEAD`' "$skill" || fail "slop scope not passed"
+    uses="$(rg -o -N -r '$1$2' "([^ \`]+?)\.\.\.?HEAD|(?:--autosquash|--soft|placeholders\.sh'?) ([^ \`\"*]+)" "$skill" | sort -u)"
+    [ "$uses" = '<ref>' ] || fail "range read by another name: $uses"
+  done
 }
 background_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md" '${CLAUDE_SKILL_DIR}/../plan/scripts/verify-commits.sh'
-final_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md" AskUserQuestion
+final_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md" AskUserQuestion '${CLAUDE_SKILL_DIR}/scripts/open-pr.sh' '${CLAUDE_SKILL_DIR}/scripts/merge-pr.sh'
+
+review_gate "$R/skills/review/SKILL.md"
+base_gate "$R/skills/execute/SKILL.md" "$R/skills/pr-ready/SKILL.md"
 
 # fresh: a new empty HOME, and a catalog where provider acme lists every tier.
 fresh() {
@@ -395,7 +439,9 @@ export XDG_CONFIG_HOME="$HOME/my config"
 S="$XDG_CONFIG_HOME/opencode/skills"
 install 0
 background_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md" "'$S/solo-plan/scripts/verify-commits.sh'"
-final_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md" 'the question tool'
+final_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md" 'the question tool' "'$S/solo-pr-ready/scripts/open-pr.sh'" "'$S/solo-pr-ready/scripts/merge-pr.sh'"
+review_gate "$S/solo-review/SKILL.md"
+base_gate "$S/solo-execute/SKILL.md" "$S/solo-pr-ready/SKILL.md"
 cmp "$R/skills/plan/scripts/verify-commits.sh" "$S/solo-plan/scripts/verify-commits.sh"
 span="$(rg -o -N "\`'[^\`]*/review-md\.sh' --base <ref>\`" "$S/solo-review/SKILL.md" | head -1 || true)"
 [ -n "$span" ] || fail "review-md.sh command not quoted: $(rg -n 'review-md' "$S/solo-review/SKILL.md")"

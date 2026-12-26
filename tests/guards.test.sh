@@ -50,6 +50,16 @@ has "$s5" 'open-pr\.sh.*--dry-run'
 has "$s5" 'AskUserQuestion'
 has "$s5" 'only on yes'
 
+case="Approved revision carried to the write"
+for c in 'open-pr\.sh <base> ' 'merge-pr\.sh <n> '; do
+  has "$(cat "$pr")" "$c.*--base-id <base-id> --head-id <head-id> --dry-run\`"
+done
+has "$s5" 'verify-commits\.sh <base-id> -- '
+for f in "$pr" "$P/skills/pr-ready/scripts/merge-pr.sh"; do
+  pushes="$(rg -o 'git push --force-with-lease[^`"]*' "$f")" || fail "$f: no child lease push"
+  ! rg -vF '<child-head-id>:refs/heads/' <<<"$pushes" || fail "$f: lease push without the approved child ID"
+done
+
 case="PR body passes the writer"
 has "$s5" '/solo:writer.*embedded mode'
 

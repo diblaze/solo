@@ -18,7 +18,9 @@
 - [x] 3.3 Update `skills/execute/SKILL.md` steps 10–11 and `skills/pr-ready/SKILL.md` sections 3–6: place range checks after final edits, overlap only read-only prep, wait for current success, show results with each existing decision and block stale writes. Document in `README.md` (E2–E6); verify: `bash opencode/install.test.sh && bash tests/guards.test.sh` with no live install.
 
 ## 4. Bind publication to the approved commits (PR 2, ~400 lines)
-- [ ] 4.1 Require approved base and head IDs on writes in the open and merge helpers. Test "Publication range changed", "Merge range changed", "Head replaced after preflight" and unchanged dry runs with `bash skills/pr-ready/scripts/open-pr.test.sh`.
+- [x] 4.1 Require approved base and head IDs on writes in the open and merge helpers. Test "Publication range changed", "Merge range changed", "Head replaced after preflight" and unchanged dry runs with `bash skills/pr-ready/scripts/open-pr.test.sh`.
+- [x] 4.2 Use the full base ref for review and publication. Cover "Child PR retargeted" and "Failed merge leaves children untouched" with `bash skills/pr-ready/scripts/open-pr.test.sh`. Check same-named tags with `bash skills/review/scripts/review-md.test.sh` and `bash opencode/install.test.sh`.
+- [x] 4.3 Check the publication destination and refuse unsafe merge cleanup. Cover "Fetch and push repositories differ", "Another fork owns the same branch name", "Multiple push destinations" and "Head repository differs or is unknown" with `bash skills/pr-ready/scripts/open-pr.test.sh`.
 
 ## 5. Check (PR 2, ~0 lines)
-- [ ] 5.1 `lefthook run pre-push --all-files` (E1).
+- [x] 5.1 `lefthook run pre-push --all-files` (E1).
