@@ -297,6 +297,55 @@ vrepo() {
 }
 V="$S/verify-commits.sh"
 
+stable_range() {
+  vrepo "Range remains current"
+  local trace="$tmp/checkout.trace"
+  for run in 1 2; do
+    GIT_TRACE="$trace" fails 0 "$V" main -- sh -c 'git rev-parse HEAD >>"$CHECK_LOG"'
+    git rev-list --reverse main..HEAD >>"$tmp/expected-range"
+    cmp "$tmp/expected-range" "$CHECK_LOG" || fail "wrong range on run $run"
+  done
+  [ "$(rg -c 'built-in: git worktree add .*--no-checkout' "$trace")" = 2 ] || fail "extra initial checkout"
+  [ "$(rg -c 'built-in: git checkout .*--detach' "$trace")" = 6 ] || fail "expected one checkout per commit"
+}
+range_errors() {
+  vrepo "Invalid starting point"
+  fails 1 "$V" missing-ref -- touch "$tmp/unexpected"
+  rg -qF 'missing-ref' "$tmp/err" || fail "missing invalid base diagnostic"
+  [ ! -e "$tmp/unexpected" ] || fail "ran check on invalid range"
+  [ "$(git worktree list | wc -l)" -eq 1 ] || fail "leaked verifier worktree"
+  for ref in main b; do
+    for action in move delete; do
+      vrepo "Range becomes stale: $action $ref"
+      git rev-list --reverse main..HEAD >"$tmp/expected-range"
+      if [ "$action" = move ]; then
+        set -- "refs/heads/$ref" "$(git rev-parse HEAD~1)"
+      else
+        set -- -d "refs/heads/$ref"
+      fi
+      # shellcheck disable=SC2016
+      fails 1 "$V" main -- sh -c 'git rev-parse HEAD >>"$CHECK_LOG" && git update-ref "$@"' _ "$@"
+      cmp "$tmp/expected-range" "$CHECK_LOG" || fail "did not check the original range"
+      rg -qi 'stale|changed|moved' "$tmp/err" || fail "missing stale range diagnostic"
+      [ "$(git worktree list | wc -l)" -eq 1 ] || fail "leaked verifier worktree"
+    done
+  done
+}
+stable_range
+range_errors
+
+for signal in TERM:143 HUP:129; do
+  vrepo "${signal%:*} sent only to verifier waits for the active check"
+  # shellcheck disable=SC2016
+  fails "${signal#*:}" bash -c 'export verifier=$$; exec "$@"' _ "$V" main -- sh -c '
+    kill -"$1" "$verifier"
+    sleep 0.1
+    [ -f .git ] && echo finished >>"$CHECK_LOG"
+  ' _ "${signal%:*}"
+  [ "$(cat "$CHECK_LOG")" = finished ] || fail "worktree removed before check finished"
+  [ "$(git worktree list | wc -l)" -eq 1 ] || fail "leaked verifier worktree"
+done
+
 # Every commit passes
 vrepo "Every commit passes"
 fails 0 "$V" main -- true
