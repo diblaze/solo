@@ -6,10 +6,11 @@
 - [x] 1.3 Pin and recheck endpoints and suppress initial checkout in `skills/plan/scripts/verify-commits.sh`; preserve argv, ordering, first failure and cleanup. Update `README.md` verifier row (E2–E3); verify: `bash skills/plan/scripts/scripts.test.sh`.
 
 ## 2. Run independent Solo suites in bounded pairs (PR 1, ~325 lines)
-- [ ] 2.1 Add `tests/suites.test.sh::coverage` for "Same coverage in both modes" and "Unsupported mode": stub suite launchers, compare invocations with the existing 15 commands plus this test, use a bounded barrier and counters, assert both hooks and CI call the runner (E4, E7).
-- [ ] 2.2 Add `tests/suites.test.sh::failures` for "A suite fails" and "Interrupted batch": inject each side, both, serial, missing tool and termination; assert diagnostics, no outstanding jobs or later launches (E4).
-- [ ] 2.3 Implement `scripts/test-suites.sh` with paired and `--serial` modes; document in `README.md`. Replace only test commands in `lefthook.yml` and `.github/workflows/ci.yml`, preserving triggers, lint, scans and validation (E1, E4); verify: `bash tests/suites.test.sh`.
-- [ ] 2.4 Benchmark on the same unchanged tree: alternate `time bash scripts/test-suites.sh --serial` and `time bash scripts/test-suites.sh` three times each. Report raw times, medians and identical successful coverage. Stop and rebalance or reconsider if paired median is not lower (E4, E7, E9).
+- [x] 2.1 Add `tests/suites.test.sh::coverage` for "Same coverage in both modes" and "Unsupported mode": stub suite launchers, compare invocations with the existing 15 commands plus this test, use a bounded barrier and counters, assert both hooks and CI call the runner (E4, E7).
+- [x] 2.2 Add `tests/suites.test.sh::failures` for "A suite fails" and "Interrupted batch": inject each side, both, serial, missing tool and termination; assert diagnostics, no outstanding jobs or later launches (E4).
+- [x] 2.3 Implement `scripts/test-suites.sh` with paired and `--serial` modes; document in `README.md`. Replace only test commands in `lefthook.yml` and `.github/workflows/ci.yml`, preserving triggers, lint, scans and validation (E1, E4); verify: `bash tests/suites.test.sh`.
+- [x] 2.4 Benchmark on the same unchanged tree: alternate `time bash scripts/test-suites.sh --serial` and `time bash scripts/test-suites.sh` three times each. Report raw times, medians and identical successful coverage. Stop and rebalance or reconsider if paired median is not lower (E4, E7, E9).
+  All six runs passed the same 16 suites on the development tree before the final review fixes, using direct Node and jq binaries. Serial: 105.666, 108.297, 109.079 seconds (median 108.297). Paired: 71.027, 63.354, 70.821 seconds (median 70.821).
 
 ## 3. Use verification time without advancing the gate (PR 2, ~80 lines)
 - [ ] 3.1 Add `opencode/install.test.sh::background_gate` for "Report prepared while checking", "No reliable background completion" and "No current success"; assert instructions in source and temporary generated skills, including quoted paths and installed verifier parity (E3, E8).
