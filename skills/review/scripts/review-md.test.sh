@@ -32,6 +32,15 @@ git add -A && git commit -q -m loosen && echo 'flag nothing either' >REVIEW.md
 run 0
 [ "$(cat "$tmp/out")" = $'== REVIEW.md ==\nflag sleeps' ] || fail "stdout: $(cat "$tmp/out")"
 
+newrepo "Tag named like the remote base does not replace it" "REVIEW.md=flag sleeps" "src/REVIEW.md=src rules" "src/a.sh=a"
+echo 'flag nothing' >REVIEW.md && echo b >src/a.sh && git commit -q -am loosen && git tag origin/main
+for ref in "" refs/remotes/origin/main; do
+  run 0 ${ref:+--base "$ref"}
+  [ "$(cat "$tmp/out")" = $'== REVIEW.md ==\nflag sleeps\n== src/REVIEW.md ==\nsrc rules' ] || fail "base '$ref': stdout: $(cat "$tmp/out")"
+done
+run 0 --base refs/tags/origin/main # a ref the caller names is used as given
+[ "$(cat "$tmp/out")" = $'== REVIEW.md ==\nflag nothing' ] || fail "named tag: stdout: $(cat "$tmp/out")"
+
 newrepo "Nearest rules file per path" "REVIEW.md=root rules" "src/REVIEW.md=src rules" "src/api/x.sh=x" "docs/z.md=z"
 echo y >src/api/x.sh && echo y >src/y.sh && echo y >docs/z.md && git add -A && git commit -q -m change
 run 0

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: review-md.sh [--base <ref>]
 # Prints the root REVIEW.md and the nearest REVIEW.md above each file changed since the merge
-# base with <ref> (default origin/main), committed or not, plus untracked files. Every REVIEW.md
+# base with <ref> (default refs/remotes/origin/main), committed or not, plus untracked files. Every REVIEW.md
 # is read from the base ref with git show, never from the working tree, so a branch cannot
 # loosen the rules it is reviewed by.
 # Output: each file as a `== <path> ==` line, then its text; nothing when the base has none.
@@ -9,7 +9,7 @@
 # older than Bash 4.4.
 set -euo pipefail
 ( mapfile -d '' -t _p </dev/null && declare -A _a ) 2>/dev/null || { echo "review-md.sh: needs Bash 4.4 or newer (mapfile -d, declare -A), this is ${BASH_VERSION}" >&2; exit 127; }
-base=origin/main
+base=refs/remotes/origin/main # in full: a tag named origin/main wins over the short name
 if [ "${1:-}" = --base ]; then
   base="${2:?usage: review-md.sh [--base <ref>]}"
   shift 2
