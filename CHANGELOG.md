@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.0.0](https://github.com/diblaze/solo/compare/solo--v2.13.0...solo--v3.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **pr-ready:** open and merge writes require --base-id and --head-id. Automatic merge requires both branches in the same repository.
+
+### Features
+
+* **checks:** require current verification results ([29b25ff](https://github.com/diblaze/solo/commit/29b25ff44088e7d5b22914f2d2337676be745f32))
+
+
+### Bug Fixes
+
+* **pr-ready:** pin approved publication targets ([b38e243](https://github.com/diblaze/solo/commit/b38e2432c89ce8b823452989460484afb6d18ef8))
+
+
+### Performance Improvements
+
+* **checks:** run offline suites in pairs ([cde00a1](https://github.com/diblaze/solo/commit/cde00a1e8f5f9bd58db44d47cf2e30491c94a4ec))
+* **plan:** verify a fixed commit range once ([6b5bb82](https://github.com/diblaze/solo/commit/6b5bb82ab49aeb32521e3f94f92ab8196b065b6e))
+
 ## [2.13.0](https://github.com/diblaze/solo/compare/solo--v2.12.0...solo--v2.13.0) (2026-12-25)
 
 
