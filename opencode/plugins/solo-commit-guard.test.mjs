@@ -1,11 +1,12 @@
 // node --test opencode/plugins/*.test.mjs: the plugin and commit-guard.sh laid out as installed, a fake ctx, throwaway repos.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { execFileSync, spawnSync } from "node:child_process"
+import childProcess, { execFileSync, spawnSync } from "node:child_process"
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { syncBuiltinESMExports } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const guard = join(here, "..", "..", "skills", "execute", "scripts", "commit-guard.sh")
@@ -43,7 +44,7 @@ const repo = (root, branch) => {
 // before <plugin> <dir> <input>: the shell tool input after the plugin's execute.before hook ran.
 const before = async (plugin, dir, input, tool = "shell") => {
   const hooks = {}
-  const { default: p } = await import(`${plugin}?${Math.random()}`)
+  const { default: p } = await import(`${pathToFileURL(plugin)}?${Math.random()}`)
   await p.setup({ location: { directory: dir }, tool: { hook: async (name, cb) => void (hooks[name] = cb) } })
   const event = { tool, input: { ...input } }
   await hooks["execute.before"](event)
@@ -75,18 +76,20 @@ test("Change commit on main refused in OpenCode", async () => {
 
 test("Home-relative workdir guarded in OpenCode", async () => {
   const root = scratch()
-  const home = process.env.HOME
+  // homedir() reads USERPROFILE on Windows and HOME elsewhere.
+  const key = process.platform === "win32" ? "USERPROFILE" : "HOME"
+  const home = process.env[key]
   try {
     const r = repo(root, "main")
     const plugin = install(root, true)
     const elsewhere = join(root, "plugins")
     for (const [h, workdir] of [[root, "~/repo"], [r, "~"]]) {
-      process.env.HOME = h
+      process.env[key] = h
       const out = await before(plugin, elsewhere, { command: "git commit -m m", workdir })
       assert.notEqual(out.command, "git commit -m m", `workdir ${workdir} not expanded`)
     }
   } finally {
-    process.env.HOME = home
+    process.env[key] = home
     rmSync(root, { recursive: true, force: true })
   }
 })
@@ -121,6 +124,42 @@ const slowGuard = (root, script) => {
   writeFileSync(join(root, "skills", "solo-execute", "scripts", "commit-guard.sh"), script)
   return plugin
 }
+
+test("Guard starts only for a commit", async () => {
+  const root = scratch()
+  const { spawn } = childProcess
+  const starts = []
+  childProcess.spawn = (...a) => (starts.push(a[2]), spawn(...a))
+  syncBuiltinESMExports()
+  try {
+    // This guard refuses all it is given, so a command left as written never reached it.
+    const plugin = slowGuard(root, "echo 'commit-guard: refused' >&2\nexit 2\n")
+    for (const command of ["ls -la", "npm test", "git status", "git log --oneline -5", "echo commit"]) {
+      assert.deepEqual(await before(plugin, root, { command }), { command })
+    }
+    assert.equal(starts.length, 0)
+    for (const command of ["git commit -m m", "git add -A && git commit -m m", "git -C 'a b' commit", "git \\\n  commit", "git 'commit'", "(git commit)"]) {
+      assert.match((await before(plugin, root, { command })).command, /commit-guard: refused/, command)
+    }
+    assert.ok(starts.every((o) => o.windowsHide), "the guard would open a console window on Windows")
+  } finally {
+    childProcess.spawn = spawn
+    syncBuiltinESMExports()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("Git Bash workdir guarded in OpenCode", { skip: process.platform !== "win32" }, async () => {
+  const root = scratch()
+  try {
+    const r = repo(root, "main").replaceAll("\\", "/")
+    const workdir = `/${r[0].toLowerCase()}${r.slice(2)}`
+    const out = await before(install(root, true), join(root, "plugins"), { command: "git commit -m m", workdir })
+    assert.notEqual(out.command, "git commit -m m")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test("Guard runs without blocking OpenCode", async () => {
   const root = scratch()
