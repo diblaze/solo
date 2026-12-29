@@ -9,6 +9,32 @@ section() {
   if [ -n "${3:-}" ]; then sed -n "/^## $2/,/^## $3/p" "$1"; else sed -n "/^## $2/,\$p" "$1"; fi
 }
 has() { rg -q -- "$2" <<<"$1" || fail "missing /$2/"; }
+case="Standing rule without an autopilot exception refuses the start"
+auto="$(cat "$P/skills/autopilot/SKILL.md")" || fail "missing autopilot skill"
+has "$auto" 'standing.*(refuse|stop|no start)'
+case="Exception written by the user is honoured"
+has "$auto" 'exception.*(owner|user)'
+case="Repository rule forbids a granted step"
+has "$auto" 'repository instruction.*pause.*do not take'
+case="Instructions and host permissions left alone"
+has "$auto" '[Nn]ever.*instruction.*permission'
+case="Review not independent pauses the run"
+has "$auto" '(independent.*pause|[Pp]ause.*independent)'
+case="Guarded model declined without asking"
+has "$auto" 'ask: true.*declin'
+case="Keep-working command grants nothing"
+has "$auto" '/goal.*(grants nothing|no permission)'
+case="Work for another machine pauses autopilot"
+has "$auto" '(another machine.*pause|[Pp]ause.*another machine)'
+case="Autopilot checks rules before start and plan before issue"
+has "${auto//$'\n'/ }" 'standing.*run\.sh start .*run\.sh allow <run> plan '
+has "$auto" 'Plan approval.*run\.sh allow <run> plan .*create-issue\.sh.*(exit 0|success)'
+has "$auto" 'outsider.*pause|[Pp]ause.*outsider'
+has "$auto" 'recheck.*standing|[Rr]epeat.*standing'
+has "$auto" 'step=start.*Issue intake'
+has "$auto" 'before.*partial.*stop|before.*stop.*partial'
+has "$auto" 'unrestricted|without (a )?group restriction'
+has "$auto" '[Nn]ever (create|write).*policy'
 for skill in plan execute standard brainstorm docs investigate gap-analysis map; do
   case="Dispatching skills route"
   picks="$(rg 'routes\.sh pick' "$P/skills/$skill/SKILL.md" || true)"
@@ -772,7 +798,7 @@ case="Boundary pair without a guard refused"
 for pair in "slop refactor" "slop review" "refactor review" "investigate research" "investigate gap-analysis" \
   "research gap-analysis" "plan ship" "docs adr" "docs map" "adr map" "issues plan" \
   "brainstorm plan" "brainstorm research" "comments review" "appdev plan" "appdev execute" "appdev pr-ready" \
-  "gamedev plan" "gamedev execute" "gamedev pr-ready" "appdev gamedev"; do
+  "gamedev plan" "gamedev execute" "gamedev pr-ready" "appdev gamedev" "autopilot ship"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || [ -f "$ev/$b/graders/not-$a.md" ] || fail "no guard between $a and $b"
 done
@@ -781,7 +807,8 @@ case="Chaining skill without a guard refused"
 # A skill that chains into the expected one would fire it too, so its case must refuse the chaining skill.
 for pair in "slop pr-ready" "slop execute" "review pr-ready" "review execute" "execute ship" "pr-ready ship" \
   "writer docs" "writer adr" "writer pr-ready" "pr-ready comments" "plan appdev" "execute appdev" "pr-ready appdev" \
-  "plan gamedev" "execute gamedev" "pr-ready gamedev"; do
+  "plan gamedev" "execute gamedev" "pr-ready gamedev" \
+  "plan autopilot" "execute autopilot" "pr-ready autopilot" "gamedev autopilot"; do
   read -r a b <<<"$pair"
   [ -f "$ev/$a/graders/not-$b.md" ] || fail "$a case does not refuse $b, which chains into $a"
 done
