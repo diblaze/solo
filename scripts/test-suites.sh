@@ -19,6 +19,7 @@ suites=(
   "bash skills/plan/scripts/routes.test.sh" "bash skills/pr-ready/scripts/open-pr.test.sh"
   "bash skills/execute/scripts/commit-guard.test.sh" "node --test opencode/plugins/*.test.mjs"
   "bash opencode/install.test.sh" "bash skills/review/scripts/editors.test.sh"
+  "bash skills/autopilot/scripts/policy.test.sh" "bash skills/autopilot/scripts/run.test.sh"
 )
 
 # stop <exit>: end the running suites and their children, then exit. During a launch it only notes

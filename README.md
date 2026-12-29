@@ -4,7 +4,7 @@ solo is a Claude Code plugin that runs every non-trivial change through three ga
 
 It is built for one developer working with an AI pair: you make the decisions (approve the plan, answer open questions, say yes to push and merge), and the agents do the legwork in between. Every step leaves evidence behind: an OpenSpec change folder, a GitHub issue, atomic commits, a review.
 
-- **21 skills**: 4 gates (plan, execute, review, pr-ready), the `ship` shortcut that chains them, and 16 helpers (appdev, gamedev, brainstorm, investigate, tdd, refactor, slop, research, gap-analysis, adr, docs, writer, standard, map, issues, comments).
+- **22 skills**: 4 gates (plan, execute, review, pr-ready), the `ship` shortcut that chains them, the opt-in `autopilot` for unattended runs, and 16 helpers (appdev, gamedev, brainstorm, investigate, tdd, refactor, slop, research, gap-analysis, adr, docs, writer, standard, map, issues, comments).
 - **4 subagents**: planner, explorer, reviewer, implementer. Each one has a narrow job, a model tier and an effort level, raised per dispatch when the work calls for it.
 - **Principles**: cite evidence (`path:line`), shortest correct diff, one logical change per commit, and a runnable check for every change.
 
@@ -40,6 +40,7 @@ Each skill says what it does not do and which skill does that instead, so the mo
 | `/solo:review` | After execute, or on any diff before merge. Dispatches the reviewer with the base branch's `REVIEW.md` rules, then fixes every finding. In OpenCode the models that edited the branch determine who reviews it | Opening the PR (`pr-ready` calls it) |
 | `/solo:pr-ready` | A branch is about to become a PR. Slop + review, folds fixes and specs, shows a dry run and opens the PR on your yes | Planning or implementing |
 | `/solo:ship` | A change you would otherwise babysit through each gate. Runs plan → pause → execute → pr-ready | Skipping approval: the pause stays |
+| `/solo:autopilot` | You name autopilot and want a change planned, built, reviewed and committed while you are away, within a policy you wrote. See [Autopilot](#autopilot) | Any request that does not name it (`ship` keeps the pauses), pushing or opening the PR (`pr-ready`) |
 | `/solo:appdev` | Split an approved web, mobile or desktop app change between Linux, Windows and an optional Mac. Writes handoff prompts and checks UI evidence per target | Planning (`plan`), implementing (`execute`), opening the PR (`pr-ready`) |
 | `/solo:gamedev` | Split an approved game change between the server and GPU workstation. Writes handoff prompts, checks play results and captures, and asks you to approve appearance | Non-game apps (`appdev`), planning (`plan`), implementing (`execute`), opening the PR (`pr-ready`) |
 | `/solo:brainstorm` | The approach is still open: "what are our options", "should we X or Y". Three to five grounded options with cost and first failure, a recommendation and the open questions. Writes nothing | Planning the chosen option (`plan`), external sources (`research`) |
@@ -116,15 +117,55 @@ Skills run these instead of retyping CLI commands, so every run does the same th
 | `skills/map/scripts/check-map.sh [base-ref]` | Refuses an `AGENTS.md` anywhere below a plugin's or `.claude/`'s `agents/`, `commands/` or `output-styles/` folder, a link or `Parent` comment that does not resolve (code spans and fenced blocks are skipped: three or more backticks or tildes, closed by a line of the same character at least as long), a nested `AGENTS.md` that no root `## Map` row links, and a root `## Coding standard` changed since `base-ref` |
 | `skills/issues/scripts/issue.sh <create\|edit\|comment\|close\|reopen\|list\|milestone> … [--dry-run]` | One GitHub issue operation per call: exactly one type, set as GitHub's issue type (`feat`, `bug`, `chore` are `Feature`, `Bug`, `Task`), milestone, assignees, blocked-by, close reason; `list --ready` prints open unblocked issues one line each; `milestone list\|create\|close`. Bad input exits 2 before `gh` runs. Needs gh 2.100 or newer |
 | `scripts/test-suites.sh [--serial]` | Runs every offline suite of this repo once, two at a time, or one at a time with `--serial`. Prints each suite's output under its name, stops after the first batch with a failure and exits 1; a signal ends the running suites first. Any other argument exits 2. The hooks and CI call it |
-| `evals/run.sh [--case <glob>] [--runs <n>] [--model <m>]` | Runs the skill trigger suite in `evals/` (one case per skill, zero-call guards on overlapping neighbours): one arm, report kept local, list-price ceiling `SOLO_EVAL_MAX_USD` (default 5), shell, write, web and subagent tools withheld. Spends model usage (21 cases × 3 runs = 63 by default); iterate with `--case <skill> --runs 1`. Pin `--model` when comparing two runs |
+| `evals/run.sh [--case <glob>] [--runs <n>] [--model <m>]` | Runs the skill trigger suite in `evals/` (one case per skill, zero-call guards on overlapping neighbours): one arm, report kept local, list-price ceiling `SOLO_EVAL_MAX_USD` (default 5), shell, write, web and subagent tools withheld. Spends model usage (22 cases × 3 runs = 66 by default); iterate with `--case <skill> --runs 1`. Pin `--model` when comparing two runs |
 | `skills/execute/scripts/commit-guard.sh` | PreToolUse hook `/solo:execute` registers for the rest of the session: refuses a `git commit` on main or master that carries an approved OpenSpec change folder together with code (staged, added in the same command, or taken in by `git add -A` / `commit -a`; follows `cd`, `pushd` and `git -C`, quoted paths with spaces too, and drops a `cd` at the end of its subshell; quoted text and heredoc bodies are not commands, command substitutions are); a commit of only `openspec/` files passes; a repo that commits approved changes to main opts out with `git config solo.allowMainCommits true`, and tells Claude to branch first. Every other command and repository passes; any fault lets the command run. Needs `jq`, `rg`, `git` |
 | `skills/execute/scripts/placeholders.sh <base>` | Prints each to-do or not-implemented marker, focused test and skip without a condition on a line added since the merge base with `<base>` (commits, uncommitted edits and untracked files; `openspec/` left out) as `path:line: text`; exit 1 on a hit, 2 on an unknown base |
 | `skills/review/scripts/review-md.sh [--base <ref>]` | Prints the root `REVIEW.md` and the nearest one above each changed and untracked file, read from the base ref (default `origin/main`) with `git show`, so a branch cannot loosen the rules it is reviewed by; nothing when there are none; exit 1 on an unknown ref or unrelated history, 127 on a shell older than Bash 4.4 |
 | `skills/review/scripts/editors.sh record <base> <session\|unknown>` | OpenCode only. Before editing, use `unknown` to mark earlier changes. After editing, pass the editing session ID. Prints JSON with the branch's editor model IDs and any paths with unknown editors. Records stay in the Git common directory. Needs `jq`. |
 | `skills/review/scripts/editors.sh route <base> [--hard] [--failed <agent>]…` / `verify <base> <reviewer-session> <expected-agent>` | OpenCode only. `route` lists reviewers, whether to ask first and which agents need model approval (`consent`). Repeat `--failed` for each failed or declined reviewer. `verify` checks the child session against the dispatched agent and reports actual models, families and review status. For completed reviews, `verify` also records a local outcome with reported finding counts by severity. |
+| `skills/autopilot/scripts/policy.sh check` | Prints the current repository's base, grants and limits from your autopilot policy, never writes it, and refuses an unsafe or malformed one. Needs `jq` |
+| `skills/autopilot/scripts/run.sh <start\|allow\|check\|spend\|pause\|resume\|status\|finish> …` | Records one unattended run and answers its steps. `check` rechecks permission without spending an attempt. Works only from the run's own work tree and branch. Needs `jq` and `flock` |
 | `skills/comments/scripts/threads.sh <list\|reply\|resolve> … [--dry-run]` | `list [<pr>] [--all]` prints the unresolved review threads of the branch's PR (or `<pr>`), read from its base repository: thread id, state, path, line, first comment id, comments; `reply <comment-id> --body-file <f> [--pr <n>]` answers a thread; `resolve <PRRT_id>…` resolves threads, one call each. Bad input exits 2 before `gh` runs |
 
-Tests: `bash scripts/test-suites.sh` runs all of these: `bash skills/plan/scripts/scripts.test.sh`, `bash skills/plan/scripts/routes.test.sh` (needs `jq`), `bash skills/plan/scripts/outcomes.test.sh` (needs `jq`), `bash skills/plan/scripts/handoff-state.test.sh`, `bash skills/pr-ready/scripts/open-pr.test.sh`, `bash tests/guards.test.sh`, `bash skills/map/scripts/check-map.test.sh`, `bash skills/issues/scripts/issue.test.sh` (needs `jq`), `bash skills/execute/scripts/commit-guard.test.sh`, `bash skills/execute/scripts/placeholders.test.sh`, `bash skills/review/scripts/review-md.test.sh`, `bash skills/review/scripts/editors.test.sh` (needs `jq`), `bash skills/comments/scripts/threads.test.sh` (needs `jq`), `bash opencode/install.test.sh`, `bash tests/suites.test.sh` and `node --test opencode/plugins/*.test.mjs` (needs Node). The eval suite (`bash evals/run.sh`) is not a test: it calls the model and runs only by hand.
+Tests: `bash scripts/test-suites.sh` runs all of these: `bash skills/plan/scripts/scripts.test.sh`, `bash skills/plan/scripts/routes.test.sh` (needs `jq`), `bash skills/plan/scripts/outcomes.test.sh` (needs `jq`), `bash skills/plan/scripts/handoff-state.test.sh`, `bash skills/pr-ready/scripts/open-pr.test.sh`, `bash tests/guards.test.sh`, `bash skills/map/scripts/check-map.test.sh`, `bash skills/issues/scripts/issue.test.sh` (needs `jq`), `bash skills/execute/scripts/commit-guard.test.sh`, `bash skills/execute/scripts/placeholders.test.sh`, `bash skills/review/scripts/review-md.test.sh`, `bash skills/review/scripts/editors.test.sh` (needs `jq`), `bash skills/comments/scripts/threads.test.sh` (needs `jq`), `bash skills/autopilot/scripts/policy.test.sh` (needs `jq`), `bash skills/autopilot/scripts/run.test.sh` (needs `jq` and `flock`), `bash opencode/install.test.sh`, `bash tests/suites.test.sh` and `node --test opencode/plugins/*.test.mjs` (needs Node). The eval suite (`bash evals/run.sh`) is not a test: it calls the model and runs only by hand.
+
+## Autopilot
+
+`/solo:autopilot` (`@solo-autopilot` in OpenCode) takes one request through plan, tracking issue, implementation, checks, review and commits without asking you anything. It runs only when you name it, only within a policy you wrote, and pauses at any decision the policy does not name. It ends on verified local commits and pushes nothing. Run `/solo:execute <slug>` without a group restriction to finish the `[user]` acceptance boxes and Check, then `/solo:pr-ready`. Every other skill keeps its questions.
+
+Set it up by hand. Solo never writes any of this for you:
+
+1. **Policy.** Create `~/.config/solo/autopilot.json` (or `$XDG_CONFIG_HOME/solo/autopilot.json`) outside any repository, with one `owner/name` entry per GitHub.com repository. Other hosts and conflicting `GH_HOST` or `GH_REPO` values are refused. Use a regular file owned by you and run `chmod 600` on it. Solo rejects symbolic links, files writable by other accounts, and missing or unknown fields. This version accepts only the `plan` grant.
+
+    ```json
+    {
+      "example/project": {
+        "base": "main",
+        "grants": ["plan"],
+        "limits": { "minutes": 240, "attempts": 3, "dispatches": 30 }
+      }
+    }
+    ```
+
+2. **Your standing instructions.** The policy covers only Solo's own gates. If your `CLAUDE.md`, `AGENTS.md` or host asks for your approval of a plan, an issue, a model or a commit, write an exception for autopilot into that rule yourself. Without it the run does not start and names the rule.
+3. **Host permissions.** A permission prompt nobody answers leaves the run waiting. Review the actions your setup needs, including `policy.sh check`, `run.sh` (including issue creation through `create-issue.sh`), `new-change.sh`, `validate-change.sh`, agent dispatches, file edits, your check command, `git fetch`, `git add`, `git reset`, `git commit` and `verify-commits.sh`. OpenCode also uses `routes.sh`, `editors.sh` and `outcomes.sh`.
+4. **Work tree.** Prepare a fresh branch other than the base, `main` or `master`, with no commits beyond the base and no branch of that name on `origin`. The run stays on that branch in that work tree and requires its starting revision in the history. Start and finish require a clean tree, including submodules and untracked files.
+
+`minutes` is the time from the start or the last resume, `attempts` how often one step can be granted, `dispatches` the number of agents started, retries included. They bound a run's cost only roughly, so set a spending limit with your model provider too.
+
+A run pauses on an open question in the plan, a plan split into several PRs or without a `[user]` acceptance group, a review that did not run, is not independent or left a critical finding, a check that still fails after the fix attempt, a rule that reserves a step for a person, work for another machine, a changed policy and a spent limit. Models that need your consent are skipped. Ask to resume autopilot once you have dealt with the reason. The counters are kept, so a spent limit needs a higher one in the policy first.
+
+If issue creation was interrupted or its result is unknown, check the repository yourself and record the issue as `Issue: owner/repo#n` in `proposal.md` before asking to resume. Solo will not retry creation. Approval covers every file in the change folder, including `.openspec.yaml`. Links and nonregular files are refused. Only ordinary task ticks keep the approval.
+
+To keep a session going, paste the `/goal` line the run prints, in Claude Code or OpenCode:
+
+```text
+/goal Continue autopilot <run> until its state line says finished, paused or expired. End every turn by printing that line from the run's status.
+```
+
+It grants nothing. Claude Code judges the goal only by what the conversation shows, hence the printed line, and OpenCode can pause it at a round limit. Either way a new session in the same work tree picks the run up from its recorded status.
+
+Run records, your request included, stay in `${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot/`, readable only by you. Delete a run's folder to drop it.
 
 ## Rules the plugin enforces
 
@@ -148,7 +189,7 @@ These are hard stops, not style advice: a gate refuses to continue until each on
 
 ## Install
 
-You need Bash 4.4 or newer (macOS ships 3.2 as `/bin/bash`; `brew install bash` puts a newer one first on `PATH`), `git`, `gh` (signed in), `rg`, `jq` (the commit guard reads its hook input with it; without it the guard lets every commit through), and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`. In a Claude Code session:
+You need Bash 4.4 or newer (macOS ships 3.2 as `/bin/bash`; `brew install bash` puts a newer one first on `PATH`), `git`, `gh` (signed in), `rg`, `jq` (the commit guard reads its hook input with it; without it the guard lets every commit through), `flock` for autopilot, and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`. In a Claude Code session:
 
 ```text
 /plugin marketplace add diblaze/solo
@@ -256,6 +297,7 @@ The installer does not edit your `opencode.jsonc`. OpenCode's build agent runs s
     { "action": "read", "resource": "*auth.json", "effect": "deny" },
     { "action": "shell", "resource": "*/scripts/new-change.sh*", "effect": "ask" },
     { "action": "shell", "resource": "*/scripts/create-issue.sh*", "effect": "ask" },
+    { "action": "shell", "resource": "*/scripts/run.sh*", "effect": "ask" },
     { "action": "shell", "resource": "*/scripts/set-status.sh*", "effect": "ask" },
     { "action": "shell", "resource": "*/scripts/verify-commits.sh*", "effect": "ask" },
     { "action": "shell", "resource": "*/scripts/fold.sh*", "effect": "ask" },

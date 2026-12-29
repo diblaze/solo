@@ -88,6 +88,8 @@ suites=(
   "bash skills/comments/scripts/threads.test.sh"
   "bash skills/review/scripts/review-md.test.sh"
   "bash skills/review/scripts/editors.test.sh"
+  "bash skills/autopilot/scripts/policy.test.sh"
+  "bash skills/autopilot/scripts/run.test.sh"
   "bash opencode/install.test.sh"
   "node --test $(echo opencode/plugins/*.test.mjs)"
   "bash tests/suites.test.sh"
