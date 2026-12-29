@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/diblaze/solo/compare/solo--v3.0.0...solo--v3.0.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **opencode:** start commit guard only for commits ([dcbe4b2](https://github.com/diblaze/solo/commit/dcbe4b2b72535384748ff83d481434f227b17dd9))
+
 ## [3.0.0](https://github.com/diblaze/solo/compare/solo--v2.13.0...solo--v3.0.0) (2026-12-27)
 
 
