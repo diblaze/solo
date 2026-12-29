@@ -70,6 +70,11 @@ On main or master, the system SHALL block agent commits combining an approved Op
 - **WHEN** the agent runs `cd -- <repo>`, `cd -P <repo>`, `pushd <repo>` or `{ cd <repo>; git commit; }` before the commit
 - **THEN** the commit does not run
 
+#### Scenario: Windows drive path followed
+- **GIVEN** that repository on Windows
+- **WHEN** the agent runs `git -C <repo> commit` or `cd <repo> && git commit` with the path written from its drive letter
+- **THEN** the commit does not run
+
 ### Requirement: Commit guard leaves other work alone
 The system SHALL let every command through unchanged that is not a commit of an approved change folder on main or master. This covers other repositories later in the same session, a repository that opts out through `git config solo.allowMainCommits true`, and the case where the guard cannot read its input.
 
@@ -112,7 +117,7 @@ The system SHALL exit 127, a non-blocking hook error, with a message naming Bash
 - **THEN** it exits 127 and stderr names Bash 4.4
 
 ### Requirement: Commit guard runs in OpenCode
-The system SHALL apply the same commit guard to every shell command an OpenCode agent runs, refusing a commit on main or master that carries an approved change folder with code and telling the agent to branch first, and SHALL let the command run unchanged in every other case, including when the guard cannot run or runs past its time limit. The guard SHALL run without blocking OpenCode while it works.
+The system SHALL apply the same commit guard to every commit an OpenCode agent runs through the shell tool, refusing a commit on main or master that carries an approved change folder with code and telling the agent to branch first, and SHALL let the command run unchanged in every other case, including when the guard cannot run or runs past its time limit. The guard SHALL run without blocking OpenCode while it works.
 
 #### Scenario: Change commit on main refused in OpenCode
 - **GIVEN** an OpenCode session in a repository on main whose approved change folder and code are staged
@@ -123,6 +128,11 @@ The system SHALL apply the same commit guard to every shell command an OpenCode 
 - **GIVEN** the same repository, and a shell call whose working directory is written relative to the home directory (`~` or `~/…`)
 - **WHEN** the agent runs a commit through the shell tool
 - **THEN** the guard checks the repository at the expanded path and the commit does not run
+
+#### Scenario: Git Bash workdir guarded in OpenCode
+- **GIVEN** the same repository on Windows, and a shell call whose working directory is written as Git Bash writes it (`/c/…`)
+- **WHEN** the agent runs a commit through the shell tool
+- **THEN** the guard checks the repository at that path and the commit does not run
 
 #### Scenario: Other commands pass in OpenCode
 - **GIVEN** an OpenCode session in a repository on main with an approved change folder staged
@@ -179,3 +189,11 @@ The system SHALL require current evidence for every required check on the final 
 - **GIVEN** the required checks pass for the current revision
 - **WHEN** the session presents results and the pending writes together
 - **THEN** push and open require one explicit decision, merge a separate decision and each subsequent lease push its own decision
+
+### Requirement: OpenCode guard stays out of other commands
+In OpenCode, the system SHALL start the commit guard only for a shell command that names `git` and then `commit`, and SHALL open no console window on Windows when it does.
+
+#### Scenario: Guard starts only for a commit
+- **GIVEN** an OpenCode session in any directory
+- **WHEN** the agent runs a shell command that does not name `git` and then `commit`
+- **THEN** no guard process starts and the command runs as written

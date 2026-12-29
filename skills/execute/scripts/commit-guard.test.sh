@@ -110,6 +110,14 @@ echo tick >>"$r/openspec/changes/y/proposal.md"
 guard 0 "$r" "git add openspec/changes/y/proposal.md && git commit -m 'docs: tick y'"
 guard 0 "$r" "git add -A && git commit -m 'docs: plan'"
 
+# Git Bash: a drive path is absolute.
+if command -v cygpath >/dev/null 2>&1; then
+  case="Windows drive path followed"
+  r="$(repo main)"; change "$r" x approved; echo y >"$r/a.txt"; git -C "$r" add openspec a.txt
+  guard 2 "$tmp" "git -C \"$(cygpath -m "$r")\" commit -m m"
+  guard 2 "$tmp" "cd '$(cygpath -w "$r")' && git commit -m m"
+fi
+
 case="Repository opted out"
 r="$(repo main)"; change "$r" x approved; echo y >"$r/a.txt"; git -C "$r" add openspec a.txt
 git -C "$r" config solo.allowMainCommits true

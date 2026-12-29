@@ -22,7 +22,8 @@ path() {
   local p="$1"
   [[ "$p" == "~"* ]] && p="$HOME${p#\~}"
   [[ "$p" == '$HOME'* ]] && p="$HOME${p#\$HOME}"
-  [[ "$p" == /* ]] || p="$2/$p"
+  # C:/… and C:\… are absolute too (Git Bash).
+  [[ "$p" == /* || "$p" == [A-Za-z]:[/\\]* ]] || p="$2/$p"
   printf '%s' "$p"
 }
 
