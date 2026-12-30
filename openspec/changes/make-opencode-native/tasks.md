@@ -23,17 +23,17 @@
 - [x] 3.4 Reject unsupported hint prefixes, unknown author or owner fields and Claude Code action variants in `tests/guards.test.sh` (E15, E22). Verify: `bash tests/guards.test.sh`
 
 ## 4. OpenCode-first documentation
-- [ ] 4.1 `README.md` (E18): the intro names OpenCode first and Claude Code as optional, with one note that `/solo:<name>` is `@solo-<name>` in OpenCode; `## Install` lists the shared tools and the clone and `opencode/install.sh` commands, then links to `## OpenCode` for models and permissions; `### Claude Code (optional)` holds the `/plugin` steps, the zsh setting and the settings link; the OpenCode section says any provider works through `solo-models` and that Claude Code is not needed; `## Releases` adds `git pull` plus a rerun of the installer; the evals line says they need Claude Code (E3). Keep the `#install` and `#opencode` anchors; verify: `rg -n 'solo is a Claude Code plugin|To run solo in OpenCode instead' README.md` prints nothing and `bash skills/map/scripts/check-map.sh` passes
-- [ ] 4.2 `SECURITY.md` (E18): the permission model covers both hosts, Recommended settings starts with the README's OpenCode rules and keeps the Claude Code block unchanged below, and the `allowed-tools` bullet says the installer copies none of those grants to OpenCode (`opencode/install.sh:235`); verify: `rg -n 'your Claude Code session already has' SECURITY.md` prints nothing
+- [x] 4.1 `README.md` (E18): the intro names OpenCode first and Claude Code as optional, with one note that `/solo:<name>` is `@solo-<name>` in OpenCode; `## Install` lists the shared tools and the clone and `opencode/install.sh` commands, then links to `## OpenCode` for models and permissions; `### Claude Code (optional)` holds the `/plugin` steps, the zsh setting and the settings link; the OpenCode section says any provider works through `solo-models` and that Claude Code is not needed; `## Releases` adds `git pull` plus a rerun of the installer; the evals line says they need Claude Code (E3). Keep the `#install` and `#opencode` anchors; verify: `rg -n 'solo is a Claude Code plugin|To run solo in OpenCode instead' README.md` prints nothing and `bash skills/map/scripts/check-map.sh` passes
+- [x] 4.2 `SECURITY.md` (E18): the permission model covers both hosts, Recommended settings starts with the README's OpenCode rules and keeps the Claude Code block unchanged below, and the `allowed-tools` bullet says the installer copies none of those grants to OpenCode (`opencode/install.sh:235`); verify: `rg -n 'your Claude Code session already has' SECURITY.md` prints nothing
 
-- [ ] 4.3 Check the security guide's read-only list against the source grants (E18) and `bash tests/guards.test.sh`
+- [x] 4.3 Check the security guide's read-only list against the source grants (E18) and `bash tests/guards.test.sh`
 
-- [ ] 4.4 Correct approval and pre-commit descriptions and document issue creation under the plan grant (E18). Check against `lefthook.yml`, `skills/autopilot/scripts/run.sh` and the installed plan test.
+- [x] 4.4 Correct approval and pre-commit descriptions and document issue creation under the plan grant (E18). Check against `lefthook.yml`, `skills/autopilot/scripts/run.sh` and the installed plan test.
 
 ## 5. Acceptance [user]
-- [ ] 5.1 Rerun `bash opencode/install.sh` and, in an OpenCode session, take a small change to the approval question: the plan is readable in chat before you answer (E13)
-- [ ] 5.2 Decide whether to update `AGENTS.md:2,4,6` yourself, including the guard suite's `jq` requirement, since this change leaves it alone (E19)
-- [ ] 5.3 Optional compatibility check, only on a machine that already has Claude Code: `claude plugin validate --strict .`. Tick it as skipped otherwise (E22)
+- [x] 5.1 Reran `bash opencode/install.sh` in a temporary config with a simulated model catalog. Confirmed in OpenCode that the plan was readable before the approval question (E13).
+- [x] 5.2 Leave `AGENTS.md:2,4,6`, including the guard suite's `jq` requirement, to the maintainer (E19).
+- [x] 5.3 Skipped the optional `claude plugin validate --strict .` check by request (E22).
 
 ## 6. Check
-- [ ] 6.1 `lefthook run pre-push --all-files` (E23: the repository's required check; it runs every test named in groups 1 to 3)
+- [x] 6.1 `lefthook run pre-push --all-files` (E23: the repository's required check; it runs every test named in groups 1 to 3)

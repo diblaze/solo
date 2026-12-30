@@ -1,6 +1,6 @@
 # solo
 
-solo is a Claude Code plugin that runs every non-trivial change through three gates: **plan → execute → pr-ready**. Nothing gets written before a plan is approved, and nothing becomes a PR before a slop pass and a review.
+solo is a set of skills and agents for OpenCode, with optional Claude Code support. It runs every non-trivial change through three gates: **plan → execute → pr-ready**. Nothing gets written before a plan is approved, and nothing becomes a PR before a slop pass and a review. Where this guide says `/solo:<name>`, use `@solo-<name>` in OpenCode.
 
 It is built for one developer working with an AI pair: you make the decisions (approve the plan, answer open questions, say yes to push and merge), and the agents do the legwork in between. Every step leaves evidence behind: an OpenSpec change folder, a GitHub issue, atomic commits, a review.
 
@@ -218,7 +218,20 @@ These are hard stops, not style advice: a gate refuses to continue until each on
 
 ## Install
 
-You need Bash 4.4 or newer (macOS ships 3.2 as `/bin/bash`; `brew install bash` puts a newer one first on `PATH`), `git`, `gh` (signed in), `rg`, `jq` (the commit guard reads its hook input with it; without it the guard lets every commit through), `flock` for autopilot (its builds also need `timeout`, `sha256sum` and `stat` from GNU coreutils, and `ffmpeg` or ImageMagick's `convert`), and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`. In a Claude Code session:
+Both hosts need Bash 4.4 or newer (macOS ships 3.2 as `/bin/bash`; `brew install bash` puts a newer one first on `PATH`), `git`, `gh` (signed in), `rg`, `jq` (the commit guard reads its hook input with it; without it the guard lets every commit through), `flock` for autopilot (its builds also need `timeout`, `sha256sum` and `stat` from GNU coreutils, and `ffmpeg` or ImageMagick's `convert`), and either OpenSpec 2.1.1 (`npm install -g @fission-ai/openspec@2.1.1`) or Node 22.20.0 or newer for `npx`.
+
+For OpenCode V2, you also need `opencode` and `awk`. If your catalog has no Claude models, configure explicit tier mappings before running the installer:
+
+```sh
+git clone https://github.com/diblaze/solo.git
+bash solo/opencode/install.sh
+```
+
+See [OpenCode](#opencode) for model mappings and recommended permissions. Run `@solo-standard` once per repo, so the skills know its runner and check command.
+
+### Claude Code (optional)
+
+In a Claude Code session:
 
 ```text
 /plugin marketplace add diblaze/solo
@@ -231,16 +244,9 @@ Then:
 2. Under zsh, add `"env": {"CLAUDE_CODE_SHELL": "/bin/bash"}` to `~/.claude/settings.json`, so Bash tool calls run real bash.
 3. Add the recommended `permissions` rules from [SECURITY.md](SECURITY.md): they deny reads of the usual secrets files and the git commands that destroy uncommitted work. Never run solo in `bypassPermissions` mode.
 
-To run solo in OpenCode instead, see [OpenCode](#opencode).
-
 ## OpenCode
 
-solo also installs into OpenCode V2 from a clone. You need the tools from [Install](#install), plus `opencode` and `awk`:
-
-```sh
-git clone https://github.com/diblaze/solo.git
-bash solo/opencode/install.sh
-```
+Claude Code is not needed. Use any configured OpenCode provider by mapping Solo's model tiers in `solo-models`.
 
 The installer writes only under `~/.config/opencode` (or `$XDG_CONFIG_HOME/opencode`) and prints every path it writes:
 
@@ -279,7 +285,7 @@ The agents use the efforts medium (explorer, implementer), high and xhigh (`solo
 }
 ```
 
-A tier without a line takes the newest `claude-<tier>-<n>` model that `opencode models` lists, when exactly one provider lists it; at two providers the installer stops and names the line to add. When that provider lists the model in several regions (`eu.`, `us.`, `global.`), add a `region <prefix>` line such as `region eu`, or set `SOLO_REGION=eu` for the run: the installer then takes the newest model of that region, even when another region has a newer one, and stops naming the candidates when the region has none. Without a region it stops when the newest model is in several regions. A provider whose model IDs carry no prefix ignores the region. `haiku`, `sonnet` and `opus` are required. `fable` is optional: without a model, or when its pick would stop the installer, the Fable copies are skipped, the installer names the line to add, and plan and execute say so and stay on their usual tier.
+A tier without a line takes the newest `claude-<tier>-<n>` model that `opencode models` lists, when exactly one provider lists it; at two providers the installer stops and names the line to add. When that provider lists the model in several regions (`eu.`, `us.`, `global.`), add a `region <prefix>` line such as `region eu`, or set `SOLO_REGION=eu` for the run: the installer then takes the newest model of that region, even when another region has a newer one, and stops naming the candidates when the region has none. Without a region it stops when the newest model is in several regions. A provider whose model IDs carry no prefix ignores the region. `haiku`, `sonnet` and `opus` are required; add an explicit mapping before install for each required tier not found in the Claude catalog. `fable` is optional: without a model, or when its pick would stop the installer, the Fable copies are skipped, the installer names the line to add, and plan and execute say so and stay on their usual tier.
 
 To prefer a model for specific work, add `route <role> <context> <provider/model>#<variant> [ask]` lines to `solo-models` in preference order. For example, with placeholder providers:
 
@@ -311,7 +317,7 @@ Routing different task groups to both families on one branch triggers the review
 
 Editor records live locally in the Git common directory, keyed by branch, path and content. They survive commits and autosquash but do not travel to another clone. For a branch name, Solo prefers `origin/<base>` when available. It keeps earlier contributors when paths disappear because edits can move with a rename. Missing child records, damaged evidence and protected paths count as unknown. Outside protected directories, `.env.example` and `.env.local.example` count as templates. `openspec/` does not count as an edit.
 
-Rerun `bash solo/opencode/install.sh` after a `git pull` to update. A run that cannot resolve a required tier changes nothing.
+A run that cannot resolve a required tier changes nothing.
 
 The installer does not edit your `opencode.jsonc`. OpenCode's build agent runs shell commands without asking, so add these rules yourself: they deny reads of the usual secrets files, ask before the scripts that write locally or to GitHub and before `git push`, and block the git commands that destroy uncommitted work. The last matching rule wins.
 
@@ -370,7 +376,7 @@ Install the tools once: `go install github.com/evilmartians/lefthook/v2@v2.2.2`,
 - **pre-commit**: `shellcheck` on staged scripts and `gitleaks` on the staged diff. The offline suites run for changes to shell scripts, skill definitions, the handoff reference, agents, evals, `opencode/`, plugin manifests, `.github/` or `lefthook.yml`.
 - **pre-push**: `shellcheck` on every script, the test suites, and `gitleaks` over the history.
 - **CI** (`.github/workflows/ci.yml`) runs the same checks plus `actionlint`. If you have Claude Code, you can optionally run `claude plugin validate --strict .` locally. The coding standard is in [AGENTS.md](AGENTS.md).
-- **Evals**: `bash evals/run.sh` is manual and paid. No hook or CI job runs it; `tests/guards.test.sh` fails if one does.
+- **Evals**: `bash evals/run.sh` requires Claude Code and is manual and paid. No hook or CI job runs it; `tests/guards.test.sh` fails if one does.
 
 ## Releases
 
@@ -379,7 +385,8 @@ Install the tools once: `go install github.com/evilmartians/lefthook/v2@v2.2.2`,
 - GitHub holds the release PR's CI run, because the PR is opened by GitHub Actions. Approve the latest held run, the one on the PR's current head: "Approve and run" on the PR, or find it with `gh run list --repo diblaze/solo --status action_required` and run `gh api -X POST repos/diblaze/solo/actions/runs/<run-id>/approve`. Then wait for `check`. Every push to `main` that updates the release PR holds a new run.
 - Then merge the release PR like any other, with `/solo:pr-ready` step 6. The merge tags `solo--v<version>`, the format `claude plugin tag` writes and plugin dependency ranges resolve against, and publishes a GitHub release with that version's changelog.
 - Never bump `version` by hand: `tests/guards.test.sh` fails when `plugin.json` and the release manifest disagree.
-- Users get the release with `claude plugin update solo@diblaze`, or on the marketplace's auto-update.
+- OpenCode users run `git pull` in the clone, then rerun `bash opencode/install.sh` there.
+- Claude Code users get the release with `claude plugin update solo@diblaze`, or on the marketplace's auto-update.
 
 ## License
 
