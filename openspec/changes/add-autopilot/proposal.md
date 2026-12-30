@@ -30,7 +30,8 @@ Every Solo workflow stops for a person at plan approval and again before the pus
 ## Impact
 - New: `skills/autopilot/SKILL.md`, `skills/autopilot/scripts/policy.sh`, `run.sh` and their two test suites, `evals/autopilot/`, `not-autopilot.md` graders in `evals/plan`, `evals/execute`, `evals/pr-ready`, `evals/gamedev` and `evals/ship`.
 - Edited: `skills/pr-ready/scripts/open-pr.sh` (`--draft`) and its test, `tests/guards.test.sh`, `scripts/test-suites.sh`, `tests/suites.test.sh`, `README.md`, `AGENTS.md`, `skills/AGENTS.md`, `skills/pr-ready/scripts/AGENTS.md`, `evals/run.sh` (count comment), the skill lists in `.claude-plugin/plugin.json` and `marketplace.json` (not `version`).
-- Unchanged: the text of plan, execute, review, pr-ready, ship and gamedev, `merge-pr.sh`, `opencode/install.sh`, hooks, CI. No change to Helmshift or to any game repository.
+- CI installs FFmpeg to decode capture fixtures in the offline suite.
+- Unchanged: the text of plan, execute, review, pr-ready, ship and gamedev, `merge-pr.sh`, `opencode/install.sh`, hooks. No change to Helmshift or to any game repository.
 - Setup the user does by hand before first use, none of it by Solo: the policy file, the autopilot exceptions in their own standing instructions, the host's permission rules, the trusted runner. `jq` is required.
 - New private files on the user's machine: the policy under the user's config directory and run state under the user's state directory.
 - No migration. Nothing changes for a user without a policy file.

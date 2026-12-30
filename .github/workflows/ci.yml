@@ -29,8 +29,8 @@ jobs:
       - name: shellcheck
         run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
 
-      - name: install ripgrep and jq
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep jq
+      - name: install offline test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep jq ffmpeg
 
       - name: tests
         run: bash scripts/test-suites.sh

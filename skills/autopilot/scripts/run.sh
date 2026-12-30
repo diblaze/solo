@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The record of one unattended run. Every command works only from the run's own work tree and branch.
-#   start <base> [--output draft]
+#   start <base> [--output draft [--output build:<platform> --views <a,b>]]
 #                            records a run for the request on stdin; needs a fresh branch and a clean tree
 #   allow <run> plan <slug>  validates the plan, creates or reuses its issue and records approval
 #   allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f>
@@ -18,7 +18,10 @@
 #                            records the settled review of the verified head; any other result pauses
 #   mark <run> pr <url>      records the draft, after reading it and its text back from GitHub
 #   body <run>               prints the draft's text
-#   finish <run>             ends the run on verified, reviewed commits and, when asked for, their live draft
+#   build <run>              runs the policy's runner at the published head and proves what it left (build.sh)
+#   finish <run>             ends the run on verified, reviewed commits and, when asked for, their live draft and
+#                            passed build, and prints where the private package is; on a finished run it only
+#                            prints that report again
 # Exit 0 is the only yes. 3: refused and paused. 1: refused or failed. 2: bad arguments.
 # State lives in ${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot/<run>/, for this account only.
 set -euo pipefail
@@ -28,6 +31,7 @@ plan="$(cd "$here/../../plan/scripts" && pwd)"
 . "$plan/common.sh"
 root="$PWD" # common.sh moved here
 . "$here/policy.sh"
+. "$here/build.sh"
 command -v flock >/dev/null 2>&1 || die "flock is required"
 mask="$(umask)"
 umask 077
@@ -35,7 +39,7 @@ runs="${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot"
 branch="$(git symbolic-ref -q HEAD)" || branch=""
 branch="${branch#refs/heads/}"
 usage() {
-  echo "usage: ${0##*/} start <base> [--output draft] | allow <run> plan <slug> | allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f> | use <run> publish | check <run> [<slug>] | spend <run> dispatch | verify <run> -- <check…> | mark <run> review <result> | mark <run> pr <url> | body <run> | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
+  echo "usage: ${0##*/} start <base> [--output draft [--output build:<platform> --views <a,b>]] | allow <run> plan <slug> | allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f> | use <run> publish | check <run> [<slug>] | spend <run> dispatch | verify <run> -- <check…> | mark <run> review <result> | mark <run> pr <url> | body <run> | build <run> | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
   exit 2
 }
 
@@ -47,6 +51,9 @@ put() {
   new="$(mktemp "$dir/new.XXXXXX")" && jq "$@" "$dir/state.json" >"$new" && mv -f -- "$new" "$dir/state.json" ||
     die "cannot write $dir"
 }
+# built: a jq prefix; build($at) is what the last build is worth at that revision.
+built='def build($at): if .build.head == $at then .build.result
+  elif (.build.result // "not run") == "not run" then "not run" else "stale" end; '
 # Held until exit. Close fd 9 in helpers that may start a daemon.
 lock() { exec 9>>"$runs/lock" && flock 9 || die "cannot lock $runs"; }
 line() {
@@ -107,7 +114,20 @@ active() {
 }
 
 start() {
-  local base="$1" output="${2:-}" request data content repo allowed revision remote value name live="" dir
+  local base="$1" draft="" platform="" views="" request data content repo allowed revision remote value name live="" dir
+  local word='[A-Za-z0-9][A-Za-z0-9._-]*'
+  shift
+  while (($#)); do
+    case "$1 ${2:-}" in
+      "--output draft") draft=draft ;;
+      "--output build:"?*) [[ -z $platform ]] || usage; platform="${2#build:}" ;;
+      "--views "?*) [[ -z $views ]] || usage; views="$2" ;;
+      *) usage ;;
+    esac
+    shift 2
+  done
+  [[ -z $platform$views || ($platform =~ ^$word$ && $views =~ ^$word(,$word)*$) ]] || usage
+  [[ -z "$(tr , '\n' <<<"$views" | sort | uniq -d)" ]] || usage
   request="$(cat)"
   [[ $request == *[![:space:]]* ]] || die "no request on stdin"
   vacant
@@ -116,11 +136,12 @@ start() {
   repo="$(repository)"
   allowed="$(entry "$repo" "$data")"
   [[ "$(jq -r .base <<<"$allowed")" == "$base" ]] || die "$base is not the policy's base for $repo"
-  for name in plan ${output:+publish}; do
+  for name in plan ${draft:+publish}; do
     jq -e --arg step "$name" 'any(.grants[]; . == $step)' <<<"$allowed" >/dev/null ||
-      die "the policy does not grant $name, which ${output:+the output $output of }a run needs"
+      die "the policy does not grant $name, which ${draft:+the output draft of }a run needs"
   done
-  [[ -z $output ]] || direct "$repo"
+  [[ -z $draft ]] || direct "$repo"
+  [[ -z $platform ]] || deliverable "$allowed" "$platform" "$draft"
   [[ -n $branch ]] || die "detached HEAD; a run needs its own branch"
   [[ $branch != "$base" && $branch != main && $branch != master ]] || die "on the base branch $branch; a run needs its own branch"
   clean || die "changed or untracked files; a run needs a clean work tree"
@@ -141,12 +162,15 @@ start() {
   vacant
   dir="$(mktemp -d "$runs/run-XXXXXXXX")"
   jq -Rs --arg run "${dir##*/}" --arg repository "$repo" --arg worktree "$root" --arg branch "$branch" \
-    --arg base "$base" --arg revision "$revision" --arg policy "$content" --arg output "$output" \
+    --arg base "$base" --arg revision "$revision" --arg policy "$content" --arg draft "$draft" \
+    --arg platform "$platform" --arg views "$views" \
     --argjson allowed "$allowed" --argjson now "$(date +%s)" '
       {$run, $repository, $worktree, $branch, $base, $revision, request: rtrimstr("\n"), $policy,
-       outputs: [$output | select(. != "")], notice: $allowed.draft_notice,
+       outputs: [$draft | select(. != "")], notice: $allowed.draft_notice,
        grants: $allowed.grants, limits: $allowed.limits, used: {}, started: $now,
-       deadline: ($now + $allowed.limits.minutes * 60), state: "running", step: "start"}' \
+       deadline: ($now + $allowed.limits.minutes * 60), state: "running", step: "start"}
+      | if $platform == "" then . else .outputs += ["build:" + $platform] | .platform = $platform
+          | .views = ($views / ",") | .runner = $allowed.runners[$platform] end' \
     <<<"$request" >"$dir/new" && mv -- "$dir/new" "$dir/state.json" ||
     { rm -rf -- "$dir"; die "cannot record the run"; }
   line
@@ -213,11 +237,13 @@ check() {
   line
 }
 
-# granted <step>: the policy names the step and its attempts are not used up.
+# granted <step>: the policy names the step and its attempts, or for a build its builds, are not used up.
 granted() {
+  local limit=attempts
+  [[ $1 != build ]] || limit=builds
   is --arg step "$1" 'any(.grants[]; . == $step)' || halt "the policy does not grant the step $1"
-  is --arg step "$1" '(.used[$step] // 0) < .limits.attempts' ||
-    halt "the step $1 reached its limit of $(get .limits.attempts) attempts"
+  is --arg step "$1" --arg limit "$limit" '(.used[$step] // 0) < .limits[$limit]' ||
+    halt "the step $1 reached its limit of $(get --arg limit "$limit" '.limits[$limit]') $limit"
 }
 
 allow() {
@@ -340,6 +366,17 @@ adopt() {
   [[ -n $url ]] || halt "the history of $branch is ambiguous: no single pull request there holds the text this run sent"
   put --arg url "$url" '.pr = $url'
 }
+# current: the text this run last sent is the one body prints now, the build's result included.
+current() { is --arg text "$(draft_text)" '.sent.text == $text'; }
+# published: origin's branch and the recorded live draft both hold the verified head. A failed build changes the
+# text but not the revision, so a retry does not need current.
+published() {
+  local remote
+  is '.verified.draft == true' || halt "no draft with the current text is published for this revision"
+  remote="$(origin_tip)" || halt "cannot read $branch from origin"
+  [[ $remote == "$(get .verified.head)" ]] || halt "origin does not hold $branch at the verified head"
+  live_draft "$(get .pr)"
+}
 
 mark() {
   ready "$1"
@@ -353,6 +390,7 @@ mark() {
     is '.sent != null and .sent.base == .verified.base and .sent.head == .verified.head' ||
       halt "no publish grant was used for a draft of this revision"
     is --arg url "$3" '(.pr // $url) == $url' || halt "this run's draft is $(get .pr), not $3"
+    current || halt "the text of the draft is out of date; publish it again"
     live_draft "$3"
     put --arg url "$3" '.pr = $url | .sent.from = .sent.head | .verified.draft = true | .step = "draft"'
   fi
@@ -360,11 +398,12 @@ mark() {
 }
 
 draft_text() {
-  get '"This draft comes from an unattended autopilot run. No person has reviewed, tested or approved it.", "", .notice, "",
+  get "$built"'"This draft comes from an unattended autopilot run. No person has reviewed, tested or approved it.", "", .notice, "",
     "- Change: `openspec/changes/\(.slug)/`",
     "- Verified revision: `\(.verified.head)`, checked at every commit on `\(.verified.base)`",
     "- Review: \(.verified.review), by an agent",
     "- Requested output: this draft pull request, at the verified revision",
+    (select(.platform) | "- Requested output: playable build for `\(.platform)`, views \(.views | map("`\(.)`") | join(", ")): \(build(.verified.head)) at the verified revision"),
     "- Pending for a person: review of this draft, the open `[user]` tasks in `tasks.md` with any appearance approval, completing the change and folding its specs, the ready mark and the merge",
     "", "Refs \(.issue)"'
 }
@@ -483,7 +522,8 @@ resume() {
   fi
   put --arg content "$content" --argjson allowed "$allowed" --argjson now "$(date +%s)" '
     .state = "running" | .reason = null | .policy = $content | .grants = $allowed.grants | .notice = $allowed.draft_notice
-    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60 | del(.verified.grant)'
+    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60 | del(.verified.grant)
+    | if .platform then .runner = $allowed.runners[.platform] else . end'
   line
 }
 
@@ -493,7 +533,7 @@ status() {
   [[ -n $run ]] || die "no run recorded for this work tree"
   load "$run"
   line
-  get --argjson now "$(date +%s)" --arg head "$(git rev-parse HEAD)" '
+  get --argjson now "$(date +%s)" --arg head "$(git rev-parse HEAD)" "$built"'
     def left($n): [$n, 0] | max;
     "repository: \(.repository)", "work tree: \(.worktree)", "branch: \(.branch)",
     "base: \(.base) \(.revision)", "head: \($head)", "plan: \(.slug // "none")",
@@ -501,30 +541,42 @@ status() {
     "outputs: \(["verified local commits"] + .outputs | join(", "))",
     "verified: \(if .verified.head == $head then "\(.verified.base)..\($head)" else "none" end)",
     "review: \(if .verified.head == $head then .verified.review else null end // "none")",
-    "draft: \(.pr // "none")\(if .pr and (.verified.head != $head or .verified.draft != true) then ", not at this head" else "" end)",
-    "left: \(left(.deadline - $now) / 60 | floor) minutes, \(left(.limits.attempts - (.used.plan // 0))) plan attempts, \(left(.limits.attempts - (.used.publish // 0))) publish attempts, \(left(.limits.dispatches - (.used.dispatch // 0))) agent dispatches",
+    "draft: \(.pr // "none")\(if .pr and (.verified.head != $head or .verified.draft != true) then ", to be published again" else "" end)",
+    (select(.platform) | "build: \(.platform) with views \(.views | join(", ")): \(build($head))\(if .build.head == $head and .build.reason then ", \(.build.reason)" else "" end)"),
+    "left: \(left(.deadline - $now) / 60 | floor) minutes, \(left(.limits.attempts - (.used.plan // 0))) plan attempts, \(left(.limits.attempts - (.used.publish // 0))) publish attempts, \(left(.limits.dispatches - (.used.dispatch // 0))) agent dispatches\(if .platform then ", \(left((.limits.builds // 0) - (.used.build // 0))) builds" else "" end)",
     (.reason // empty | "reason: \(.)"),
     "request:", (.request | split("\n")[] | "  \(.)")'
 }
 
+report() {
+  line
+  get '(.pr // empty | "draft: \(.)"),
+    (.build.package // empty | "package: \(.locator)", "sha256: \(.sha256)", "launch: \(.launch)")'
+}
+
 finish() {
   local revision
+  load "$1"
+  if is '.state == "finished"'; then report; return; fi # for a session that lost it; reads the record only
   ready "$1"
   revision="$(get .revision)"
   [[ "$(git rev-parse HEAD)" != "$revision" ]] || halt "$branch holds no commit on top of $revision"
   proven review
-  if wants_draft; then
-    is '.verified.draft == true' || halt "no published draft is recorded for this revision"
-    live_draft "$(get .pr)"
+  if wants_draft; then published; fi
+  if is .platform && ! is "$built"'build(.verified.head) == "passed"'; then
+    halt "the build for $(get .platform) is $(get "$built"'build(.verified.head)') at this revision"
+  fi
+  if wants_draft && ! current; then
+    put 'del(.verified.draft)' # status then asks for it to be published again
+    halt "the text of the draft is out of date; publish it again"
   fi
   put '.state = "finished"'
-  line
-  get '.pr // empty | "draft: \(.)"'
+  report
 }
 
 case "$#:${1:-}" in
-  2:start | 2:resume | 2:body | 2:finish | 1:status | 2:status | 2:check | 3:check | 3:allow | 4:allow | 3:pause) "$@" ;;
-  4:start) [[ $3 == --output && $4 == draft ]] || usage; start "$2" draft ;;
+  2:resume | 2:body | 2:build | 2:finish | 1:status | 2:status | 2:check | 3:check | 3:allow | 4:allow | 3:pause) "$@" ;;
+  *:start) [[ $# -ge 2 ]] || usage; "$@" ;;
   11:allow)
     [[ $3 == publish && $4 == --base-id && $6 == --head-id && $8 == --body-file && ${10} == --writes ]] || usage
     publish "$2" "$5" "$7" "$9" "${11}" ;;
