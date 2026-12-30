@@ -81,6 +81,15 @@ policy | jq '.["example/project"] |= (.grants+=["build"] | .runners.windows=["/o
 refuse budget 'builds'
 policy | jq '.["example/project"] |= (.grants+=["build"] | .limits.builds=1)' >"$file"
 refuse runners 'runners'
+for config in 'null' '{"workflow":" ","tags":[]}' '{"workflow":"ci","tags":"linux"}' \
+  '{"workflow":"ci","tags":[1]}' '{"workflow":"ci","tags":[],"agent":true}'; do
+  policy | jq --argjson config "$config" '.["example/project"] |= (.grants+=["remote-check"] | .remote_check=$config)' >"$file"
+  refuse fleet 'remote_check'
+done
+policy | jq '.["example/project"].grants+=["remote-check"]' >"$file"
+refuse fleet 'remote_check'
+policy | jq '.["example/project"] |= (.grants+=["remote-check"] | .remote_check={workflow:"ci",tags:["linux"]})' >"$file"
+check | jq -e '.grants | index("remote-check") != null' >/dev/null
 policy >"$file"
 mkdir solo
 cp "$file" solo/

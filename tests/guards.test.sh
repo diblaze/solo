@@ -51,6 +51,15 @@ has "$acceptance" 'user marks the pull request ready.*Solo never does'
 case="Playable build accepted for the published revision"
 has "$auto" 'run\.sh build <run>'
 has "$auto" 'private.*(package|location).*(draft|pull request)'
+case="Fleet tool unavailable"
+fleet="$(section "$P/skills/autopilot/SKILL.md" 'Remote check')"
+has "$fleet" 'Helmshift'
+has "$fleet" 'not run'
+has "$fleet" 'no other channel'
+has "$fleet" 'no handoff prompt'
+has "$fleet" 'remote <run> .*queued'
+has "$fleet" 'no agent session'
+has "$fleet" 'no package'
 for skill in plan execute standard brainstorm docs investigate gap-analysis map; do
   case="Dispatching skills route"
   picks="$(rg 'routes\.sh pick' "$P/skills/$skill/SKILL.md" || true)"
