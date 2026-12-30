@@ -1,11 +1,11 @@
-# Local checks. CI (.github/workflows/ci.yml) runs the same plus actionlint and manifest validation.
+# Local checks. CI (.github/workflows/ci.yml) runs the same plus actionlint.
 pre-commit:
   jobs:
     - name: shellcheck
       glob: "*.sh"
       run: shellcheck -S warning {staged_files}
     - name: tests
-      glob: ["*.sh", "skills/*/SKILL.md", "skills/plan/references/handoff.md", "agents/*.md", "evals/**", "opencode/**"]
+      glob: ["*.sh", "skills/*/SKILL.md", "skills/plan/references/handoff.md", "agents/*.md", "evals/**", "opencode/**", ".claude-plugin/*.json", ".github/**", "lefthook.yml"]
       run: bash scripts/test-suites.sh
     - name: gitleaks
       run: gitleaks git --pre-commit --staged --redact --no-banner

@@ -9,6 +9,54 @@ section() {
   if [ -n "${3:-}" ]; then sed -n "/^## $2/,/^## $3/p" "$1"; else sed -n "/^## $2/,\$p" "$1"; fi
 }
 has() { rg -q -- "$2" <<<"$1" || fail "missing /$2/"; }
+vt="$(mktemp -d)"; trap 'rm -rf "$vt"' EXIT
+
+case="Broken skill or agent header refused"
+header() {
+  local name="${1%/SKILL.md}"
+  name="${name##*/}"
+  awk -v name="${name%.md}" '
+    NR == 1 { if ($0 != "---") exit; next }
+    /^---$/ { closed = 1; exit }
+    /^[^ ]/ { scalar = /^(name|description|argument-hint|tools):/; if (!/^[a-zA-Z0-9_-]+:/) exit }
+    /^ / && scalar { exit }
+    /^name:/ {
+      names++
+      if ($0 != "name: " name || name !~ /^[a-z0-9]+(-[a-z0-9]+)*$/) exit
+    }
+    /^description:/ {
+      descriptions++
+      if (!sub(/^description: /, "") || !/^[[:alpha:]]/ || /:([[:space:]]|$)|[[:space:]]#/) exit
+    }
+    /^argument-hint:/ {
+      if (!sub(/^argument-hint: /, "") || !/^(<|\[)/ || /:([[:space:]]|$)/ || !/^[^][]*(\[[^][]+\])?$/) exit
+    }
+    /^tools:/ && !/^tools: [[:alpha:]]+(, [[:alpha:]]+)*$/ { exit }
+    /^ +(- )?(matcher|command):/ && !/: ("[^"]+"|\047[^\047]+\047)$/ { exit }
+    END { exit !(closed && names == 1 && descriptions == 1) }
+  ' "$1" || { echo "$1: invalid header" >&2; return 1; }
+}
+mkdir "$vt/sample"
+printf '%s\n' --- 'name: sample' 'description: Checks solo:plan.' --- >"$vt/good"
+for f in "$vt/sample/SKILL.md" "$vt/sample.md"; do
+  cp "$vt/good" "$f"
+  header "$f" || fail "valid header rejected"
+  for edit in '1d' '4d' '2d' '2s/sample/other/' '3d' '3s/Checks/Checks:/' \
+    '3s/Checks/Checks #/' '3s/Checks.*/|/' '3a\  more text' \
+    '3a\argument-hint: <a>: <b>' '3a\argument-hint: [base branch' \
+    '3a\argument-hint: "<decision>' \
+    '3a\tools: [Read, Bash' '3a\tools: Read,, Bash' \
+    '3a\hooks:\n  PreToolUse:\n    - matcher: "Bash' \
+    "3a\\hooks:\\n  PreToolUse:\\n    - hooks:\\n        - type: command\\n          command: 'bash check.sh"; do
+    sed "$edit" "$vt/good" >"$f"
+    out="$(header "$f" 2>&1)" && fail "accepted header edit $edit"
+    [[ $out == *"$f"* ]] || fail "missing file in $out"
+  done
+done
+for f in "$P"/skills/*/SKILL.md "$P"/agents/*.md; do
+  header "$f" || fail "invalid skill or agent header"
+done
+
 case="Standing rule without an autopilot exception refuses the start"
 auto="$(cat "$P/skills/autopilot/SKILL.md")" || fail "missing autopilot skill"
 has "$auto" 'standing.*(refuse|stop|no start)'
@@ -986,6 +1034,46 @@ has "$(step "$rev" 4)" 'default reviewer of the other family counts'
 has "$(step "$rev" 6)" 'dropped findings'
 [ "$(wc -l <"$P/skills/review/SKILL.md")" -lt 50 ] || fail "review skill is 50 lines or more"
 
+case="Broken plugin manifest refused"
+manifest() {
+  jq -se --arg file "${1##*/}" '
+    def text: type == "string" and test("\\S");
+    length == 1 and (.[0] | type == "object" and (.name | text) and (.description | text) and
+      if $file == "plugin.json" then
+        keys - ["name","version","description","author","keywords"] == [] and
+        .name == "solo" and (.version | text) and (.author | keys == ["name"] and (.name | text)) and
+        ((has("keywords") | not) or (.keywords | type == "array" and all(.[]; type == "string")))
+      else
+        keys - ["name","description","owner","plugins"] == [] and
+        (.owner | keys == ["name"] and (.name | text)) and
+        (.plugins | type == "array" and length == 1 and
+          (.[0] | keys == ["description","name","source"] and
+            .name == "solo" and .source == "./" and (.description | text)))
+      end)
+  ' "$1" >/dev/null || { echo "$1: invalid manifest" >&2; return 1; }
+}
+for file in plugin.json marketplace.json; do
+  if [[ $file == plugin.json ]]; then
+    valid='{"name":"solo","version":"1.0.0","description":"Example","author":{"name":"Example"}}'
+    edits=('del(.version)' 'del(.author)' 'del(.author.name)' '.name="other"' \
+      '.author.unused=true' '.keywords="solo"' '.keywords=["solo",1]')
+  else
+    valid='{"name":"example","description":"Example","owner":{"name":"Example"},"plugins":[{"name":"solo","source":"./","description":"Example"}]}'
+    edits=('del(.owner)' 'del(.owner.name)' 'del(.plugins)' 'del(.plugins[0].description)' \
+      '.owner.unused=true' '.plugins[0].name="other"' '.plugins[0].source="./other"' \
+      '.plugins[0].version="1.0.0"' '.plugins[0].bogus=true')
+  fi
+  f="$vt/$file"
+  printf '%s\n' "$valid" >"$f"
+  manifest "$f" || fail "valid $file rejected"
+  for edit in 'invalid JSON' '.,.' 'del(.name)' 'del(.description)' '.unknown=true' "${edits[@]}"; do
+    if [[ $edit == 'invalid JSON' ]]; then printf '{' >"$f"; else jq "$edit" <<<"$valid" >"$f"; fi
+    out="$(manifest "$f" 2>&1)" && fail "accepted $file edit $edit"
+    [[ $out == *"$f"* ]] || fail "missing file in $out"
+  done
+  manifest "$P/.claude-plugin/$file" || fail "invalid $file"
+done
+
 case="Version has one source"
 # versions <plugin.json> <manifest>: fails naming both when the plugin version is not the release manifest's.
 versions() {
@@ -994,12 +1082,29 @@ versions() {
   b="$(rg -o -r '$1' '"\."\s*:\s*"([^"]+)"' "$2" | head -1)"
   [ -n "$a" ] && [ "$a" = "$b" ] || { echo "plugin.json $a, release manifest $b" >&2; return 1; }
 }
-vt="$(mktemp -d)"; trap 'rm -rf "$vt"' EXIT
 printf '{\n  "name": "solo",\n  "version": "2.10.0"\n}\n' >"$vt/plugin.json"
 printf '{".": "2.9.0"}\n' >"$vt/manifest.json"
 out="$(versions "$vt/plugin.json" "$vt/manifest.json" 2>&1)" && fail "hand bump passed"
 has "$out" '2\.10\.0'; has "$out" '2\.9\.0'
 versions "$P/.claude-plugin/plugin.json" "$P/.release-please-manifest.json" || fail "repo versions differ"
+
+case="Claude Code in hooks or CI refused"
+offline() {
+  local rc=0
+  rg --hidden -nH '(^|[^[:alnum:]_.-])claude(-code(-[[:alnum:]_.-]+)?|\.ai/install\.sh)?([^[:alnum:]_.-]|$)' "$@" || rc=$?
+  [ "$rc" = 1 ] # A search error must fail the check too.
+}
+printf '%s\n' 'run: bash scripts/test-suites.sh' 'run: jq . .claude-plugin/plugin.json' >"$vt/hook"
+offline "$vt/hook" || fail "valid hook rejected"
+for cmd in 'run: claude plugin validate .' 'npx -y @anthropic-ai/claude-code@1' \
+  'uses: anthropics/claude-code-action@v1' 'brew install --cask claude-code' \
+  'uses: anthropics/claude-code-base-action@beta' \
+  'curl -fsSL https://claude.ai/install.sh | bash'; do
+  printf '%s\n' "$cmd" >"$vt/hook"
+  out="$(offline "$vt/hook")" && fail "accepted $cmd"
+  has "$out" 'hook:1:'
+done
+offline "$P/.github" "$P/lefthook.yml" "$P/scripts" || fail "Claude Code in hooks or CI"
 
 case="Release config derives the bump"
 rc="$P/release-please-config.json"
