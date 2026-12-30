@@ -126,6 +126,32 @@ run main --title "feat: a" --body-file "$body"
 [ "$(git rev-parse --abbrev-ref '@{u}')" = "origin/$branch" ] || fail "no upstream"
 assert_log "pr create --base main --head $branch --title feat: a --body-file $body --label type:feat --assignee @me"
 [ "$out" = "https://example.test/pr/1" ] || fail "url: $out"
+refute_log 'pr create .*--draft'
+
+case_ "New pull request opened as a draft" "feat: a"
+export STUB_LABELS=type:feat
+run main --draft --title t --body-file "$body" --dry-run
+[[ $out == *"gh pr create "*"--draft"* ]] || fail "draft preview: $out"
+refute_log 'pr create'; ! on_remote || fail "preview pushed"
+run main --draft --title t --body-file "$body"
+assert_log 'pr create .*--draft'
+assert_log 'pr create .*--label type:feat .*--assignee @me'
+on_remote || fail "draft branch missing"
+
+case_ "Draft update refused once marked ready" "feat: a"
+export STUB_PRS='[{"number":42,"headRepository":{"name":"r"},"headRepositoryOwner":{"login":"o"},"isDraft":false}]'
+fails 1 main --draft --title t --body-file "$body"
+rg -q '42' "$tmp/err" || fail "missing PR number"
+refute_log 'label create|pr (create|edit)'; ! on_remote || fail "pushed to ready PR"
+assert_log 'pr list .*isDraft'
+STUB_PRS="$(jq -c '[(.[0] | .number=41 | .isDraft=true), .[0]]' <<<"$STUB_PRS")"
+fails 1 main --draft --title t --body-file "$body"
+refute_log 'label create|pr (create|edit)'; ! on_remote || fail "ambiguous branch pushed"
+STUB_PRS="$(jq -c '.[1:]' <<<"$STUB_PRS")"
+STUB_PRS="${STUB_PRS/false/true}"
+run main --draft --title t --body-file "$body"
+assert_log 'pr edit 42 '
+refute_log 'pr create|pr edit .*--draft'
 
 case_ "Label absent in repository" "feat: a"
 run main --title t --body-file "$body"

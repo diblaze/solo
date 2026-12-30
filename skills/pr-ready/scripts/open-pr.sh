@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--dry-run]
+# Usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft] [--dry-run]
 # (clean tree, on the PR branch). The IDs are the full commit IDs of the verified and approved base on
 # origin and HEAD: a mismatch with the freshly fetched base or HEAD is refused before any write, and only
 # <head-id> is pushed. --dry-run may leave them out.
@@ -12,17 +12,17 @@
 # (outside inline code spans and a Markdown file's heading hashes).
 # --dry-run runs every check and read-only gh call, and prints the writes instead.
 set -euo pipefail
-usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--dry-run]" >&2; exit 2; }
+usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft] [--dry-run]" >&2; exit 2; }
 die() { echo "open-pr.sh: $*" >&2; exit 1; }
 redact() { sed -E 's/[^[:space:]]*@/***@/g' >&2; } # git and ssh can name the user or password in origin's URL when they fail
-
-base="" title="" body="" base_id="" head_id="" dry=""
+base="" title="" body="" base_id="" head_id="" draft="" dry=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --title) [ $# -ge 2 ] || usage; title="$2"; shift 2 ;;
     --body-file) [ $# -ge 2 ] || usage; body="$2"; shift 2 ;;
     --base-id) [ $# -ge 2 ] || usage; base_id="$2"; shift 2 ;;
     --head-id) [ $# -ge 2 ] || usage; head_id="$2"; shift 2 ;;
+    --draft) draft=1; shift ;;
     --dry-run) dry=1; shift ;;
     -*) usage ;;
     *) [ -z "$base" ] || usage; base="$1"; shift ;;
@@ -148,11 +148,18 @@ fi
 live="$(gh api "repos/${target#*/}/git/ref/heads/$base" --hostname "$host" --jq .object.sha)" || die "cannot read $base from $target"
 [ "$live" = "$base_now" ] || die "$base is $live in $target, not the approved $base_now fetched from origin; sync origin if it is a fork, verify and ask again"
 
-ensure_label "$kind"
-
 # --head takes no owner here, so every fork's branch of that name is listed; the filter keeps origin's.
-n="$(gh pr list --head "$branch" --limit 1000 --json number,headRepository,headRepositoryOwner \
-  --jq "map(select(\"\(.headRepositoryOwner.login)/\(.headRepository.name)\" == \"${repo#*/}\"))[0].number // empty")"
+pr="$(gh pr list --head "$branch" --limit 1000 --json number,headRepository,headRepositoryOwner,isDraft \
+  --jq ".[] | select(\"\(.headRepositoryOwner.login)/\(.headRepository.name)\" == \"${repo#*/}\") | [.number, (.isDraft == true)] | @tsv")"
+read -r n is_draft <<<"$pr"
+if [ -n "$draft" ] && [[ "$pr" == *$'\n'* ]]; then
+  die "$branch has several open PRs ($(cut -f1 <<<"$pr" | sed 's/^/#/' | paste -sd ' ' -)); refusing to pick one"
+fi
+if [ -n "$draft" ] && [ -n "$n" ] && [ "$is_draft" != true ]; then
+  die "cannot confirm PR #$n is a draft; refusing to update it"
+fi
+
+ensure_label "$kind"
 # History is rewritten before a PR opens (fixup, autosquash), so every push is a lease push.
 { write git push -q --force-with-lease origin "$head_now:refs/heads/$branch" 2>&1 >&3 | redact; } 3>&1
 # push -u sets no upstream when the source is a commit ID.
@@ -170,6 +177,7 @@ if [ -n "$n" ]; then
 else
   # --head keeps gh from pushing the current branch itself.
   create=(gh pr create --base "$base" --head "$head" --title "$title" --body-file "$body" --label "$label" --assignee @me)
+  [ -z "$draft" ] || create+=(--draft)
   if [ -n "$dry" ]; then write "${create[@]}"; exit; fi
   # The URL is the one create prints: gh pr view would read a numeric branch name as a PR number.
   out="$("${create[@]}")"
