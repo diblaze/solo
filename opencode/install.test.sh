@@ -2,6 +2,7 @@
 # Offline tests for install.sh: a temp HOME per case and a fake `opencode` on PATH that prints $CATALOG.
 # Usage: bash opencode/install.test.sh
 set -euo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 I="$R/opencode/install.sh"
 tmp="$(mktemp -d)"
@@ -178,6 +179,71 @@ has "$(cat "$S/solo-plan/SKILL.md")" 'subagent tool with the planner.s sessionID
 has "$(cat "$S/solo-review/SKILL.md")" "the request's arguments"
 has "$(cat "$S/solo-ship/SKILL.md")" '@solo-execute'
 has "$(cat "$S/solo-review/SKILL.md")" '`solo/reviewer`'
+
+case="Install without Claude Code"
+fresh
+mkdir -p "$C"
+printf 'haiku other/small\nsonnet other/medium\nopus other/large\n' >"$C/solo-models"
+cut -d' ' -f2 "$C/solo-models" >"$CATALOG"
+for cmd in claude npx; do
+  printf '#!/usr/bin/env bash\necho "$0" >>"$HOME/called"\nexit 1\n' >"$tmp/bin/$cmd"
+  chmod +x "$tmp/bin/$cmd"
+done
+install 0
+[ ! -s "$HOME/called" ] || fail "unexpected command: $(cat "$HOME/called")"
+for s in "${skills[@]}"; do [ -s "$S/solo-$s/SKILL.md" ] || fail "missing $s"; done
+[[ $(model explorer) == other/small#* && $(model implementer) == other/medium#* &&
+   $(model planner) == other/large#* && $(model reviewer) == other/large#* ]] || fail "wrong model mapping"
+[ -s "$C/plugins/solo-commit-guard.js" ] || fail "missing guard"
+cli='(^|[;&|(])\s*((if|!|then|else|do|exec|command|env|[A-Za-z_]\w*=\S*|timeout\s+\S+|npx(\s+-y)?)\s+)*claude(\s|;|$)|@anthropic-ai/claude-code'
+cli+="|\\b(spawn|exec(File)?)(Sync)?\\s*\\(\\s*['\"]claude['\"\\s]"
+for call in 'if claude --version; then' 'timeout 60 claude -p' 'npx -y claude --help' \
+            'if ! claude --version; then' 'FOO=1 claude -p' 'do claude -p' 'else claude -p' \
+            'spawn("claude", args)' "execFileSync('claude', args)" 'execSync("claude --version")' "exec('claude -p')"; do
+  has "$call" "$cli"
+done
+! rg -n "$cli" <<< $'family="claude"\n(claude|gpt)\nspawn("claude-agent", args)\nexec("claude/model")\n.claude/CLAUDE.md' || fail "matched a family or path"
+! rg -n -g '*.sh' -g '*.js' "$cli" "$C" || fail "CLI required at runtime"
+
+case="Claude Code-only step left out"
+map="$S/solo-map/SKILL.md"
+has "$(cat "$map")" 'Leave `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` alone'
+! rg -ni 'delete.*CLAUDE|CLAUDE.*delete|instructionFiles:|loading note' "$map" || fail "Claude file deletion or loading instructions"
+has "$(cat "$map")" 'Never map `agents/`, `commands/` or `output-styles/`.*`check-map.sh` refuses'
+has "$(cat "$map")" 'check-map\.sh.*must pass'
+has "$(cat "$S/solo-execute/SKILL.md")" 'OpenCode only: for a failed check.*--failed'
+git init -q "$tmp/plugin"
+mkdir -p "$tmp/plugin/.claude-plugin" "$tmp/plugin/agents"
+echo '{}' >"$tmp/plugin/.claude-plugin/plugin.json"
+touch "$tmp/plugin/agents/AGENTS.md"
+out="$(cd "$tmp/plugin" && bash "$S/solo-map/scripts/check-map.sh" 2>&1)" && fail "mapped plugin definitions"
+has "$out" 'agents/AGENTS.md: Claude Code reads'
+! rg -n 'claude plugin' "$C" || fail "Claude CLI in installed tree"
+! rg -n 'Claude Code' -g '*.md' -g '!**/solo-map/**' "$C" || fail "Claude-only instructions"
+
+case="OpenCode map warns before replacing fallback instructions"
+has "$(cat "$map")" 'approval question.*CLAUDE\.md.*AGENTS\.md.*precedence'
+has "$(cat "$map")" '^Report:.*CLAUDE\.md.*precedence'
+has "$(sed -n '/^## 2\. Confirm/,/^## 3\. Write/p' "$S/solo-standard/SKILL.md")" 'CLAUDE\.md.*AGENTS\.md.*precedence'
+
+case="Raised dispatch names its agent"
+! rg 'on sonnet by default|opus when dispatched with that override' "$A"/implementer*.md || fail "stale override advice"
+for id in implementer-hard implementer-opus implementer-fable; do
+  has "$(cat "$S/solo-execute/SKILL.md")" "solo/$id"
+done
+has "$(cat "$S/solo-plan/SKILL.md")" 'solo/planner-fable` only on that yes'
+has "$(cat "$S/solo-review/SKILL.md")" 'dispatch.*--hard.*solo/reviewer-hard.*fallback'
+has "$(cat "$S/solo-review/SKILL.md")" 'For a named reviewer use only that agent'
+! rg -n -g '*.md' 'effort: "|model: "(opus|fable)"' "$C" || fail "Claude dispatch parameters"
+
+case="Plan printed before the question in OpenCode"
+gate="$(rg '^5\. Gate:' "$S/solo-plan/SKILL.md")"
+[[ $gate == *'in chat'*'absolute change path'*'WSL_DISTRO_NAME'*'3-line summary'*'requirement names per capability'*'## Open Questions'*'PR split'*'the question tool'* ]] ||
+  fail "full plan must precede the question"
+[[ $gate == *'one-line question'*'approve / revise / drop'*'change path'*'`description`'*'Revise →'*'validate-change.sh'*'in chat'*'ask again'*'Nothing else edits until then.'* ]] ||
+  fail "missing path, consent or revised plan"
+has "$(cat "$S/solo-ship/SKILL.md")" 'approve / revise / drop.*summary in chat'
+! rg -n 'preview' "$S"/solo-{plan,ship}/SKILL.md || fail "unsupported option preview"
 
 case="Commit guard plugin installed"
 fresh; install 0

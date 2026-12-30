@@ -56,6 +56,9 @@ adapt() {
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/\\.\\./([a-z0-9-]+)/([A-Za-z0-9_./-]*)|'$d/solo-\\1/\\2'|g" \
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/([A-Za-z0-9_./-]*)|'$d/solo-$s/\\1'|g" \
     -e 's|^!`(.*)`$|First run `\1` and read its output.|' \
+    -e 's|Gate: (AskUserQuestion .* approve / revise / drop); the dialog hides chat, .* carries the plan: (.*) Question rejected for its preview → print the summary in chat and ask again with the change path|Gate: Print the plan in chat: \2 Then use \1. Put the change path|' \
+    -e 's|then ask again with a fresh preview|then print the revised plan in chat and ask again|' \
+    -e "s|the summary in the approve option's preview|the summary in chat before the question|" \
     -e 's|One AskUserQuestion round|One round of the question tool|g' \
     -e 's|AskUserQuestion|the question tool|g' \
     -e "s|via SendMessage|through the subagent tool with the planner's sessionID|g" \
@@ -65,7 +68,23 @@ adapt() {
     -e "s|\\\$ARGUMENTS|the request's arguments|g" \
     -e 's|/solo:([a-z-]+)|@solo-\1|g' \
     -e 's#solo:(planner|explorer|implementer|reviewer)([^a-z-]|$)#solo/\1\2#g' \
-    -e 's|solo:([a-z-]+)|solo-\1|g'
+    -e 's|solo:([a-z-]+)|solo-\1|g' \
+    -e 's|, on sonnet by default and opus when dispatched with that override||' \
+    -e 's|`model: "opus", effort: "high"`|`solo/implementer-opus`|' \
+    -e 's|`effort: "high"`|`solo/implementer-hard`|' \
+    -e 's|; in OpenCode those raises are the agents `solo/implementer-hard` and `solo/implementer-opus`||' \
+    -e 's|`solo/implementer` with `model: "fable"` \(in OpenCode the agent `solo/implementer-fable`\)|`solo/implementer-fable`|' \
+    -e 's|`solo/planner` once, `model: "fable"`|`solo/planner` once, or `solo/planner-fable`|' \
+    -e 's|dispatch with `effort: "xhigh"`|dispatch the named reviewer or follow the `--hard` route below (`solo/reviewer-hard` is the default fallback)|' \
+    -e 's|, and Claude Code never swaps||' \
+    -e 's| \(also Claude Code\)||' \
+    -e 's|^Any of (`CLAUDE\.md`, `\.claude/CLAUDE\.md`), (`CLAUDE\.local\.md`) at the root .*|Leave \1 and \2 alone at the root and in mapped subdirectories. In the approval question, name each `CLAUDE.md` path where a new `AGENTS.md` in the same directory would take precedence and prevent automatic loading.|' \
+    -e 's|the `CLAUDE\.md` loading note if it applies,|each `CLAUDE.md` path no longer loaded automatically because the new `AGENTS.md` takes precedence, and|' \
+    -e 's|, and `claude plugin validate --strict` fails||' \
+    -e 's|; in a plugin repo also `claude plugin validate --strict \.`\. Both must pass\.|. It must pass.|' \
+    -e '/^[[:space:]]*- Claude Code: failed verification/d' \
+    -e 's|Everything detectable is stated, not asked\.|& If the root has `CLAUDE.md` but no `AGENTS.md`, warn that the new file will take precedence and stop OpenCode from loading `CLAUDE.md` automatically. Leave `CLAUDE.md` unchanged.|' \
+    -e 's|Claude Code loads|OpenCode loads|'
 }
 
 # mapped <key>: m = the models file's model for that key, or empty.
