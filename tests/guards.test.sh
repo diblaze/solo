@@ -48,6 +48,9 @@ acceptance="$(section "$P/skills/autopilot/SKILL.md" Acceptance)"
 has "$acceptance" 'user present'
 has "$acceptance" 'every gate asks its usual'
 has "$acceptance" 'user marks the pull request ready.*Solo never does'
+case="Playable build accepted for the published revision"
+has "$auto" 'run\.sh build <run>'
+has "$auto" 'private.*(package|location).*(draft|pull request)'
 for skill in plan execute standard brainstorm docs investigate gap-analysis map; do
   case="Dispatching skills route"
   picks="$(rg 'routes\.sh pick' "$P/skills/$skill/SKILL.md" || true)"

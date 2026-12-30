@@ -361,6 +361,7 @@ git --git-dir="$OFFLINE_ORIGIN" update-ref "refs/heads/$branch" "$(git rev-parse
 if [[ $(run status) == *': paused'* ]]; then run resume "$id"; fi
 published 42
 [[ $(run finish "$id") == *"$url"* ]] || fail "missing draft URL"
+
 # A push may take long enough for the request, its file or the PR to change.
 new_run interrupted
 verified
@@ -391,4 +392,119 @@ verified
 published
 run finish "$id"
 
+# The fake runner returns a downloaded archive and two tiny image fixtures.
+runner="$tmp/build game"
+export BUILDS="$tmp/builds"
+cat >"$runner" <<'RUNNER'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $1 == 'fixed arg' && $# == 3 ]]
+echo "$2" >>"$BUILDS"
+cd "$3"
+echo fetched >game.zip
+base64 -d <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=' >menu.png
+cp menu.png play.png
+case "${BAD:-}" in
+  text) echo text >menu.png ;;
+  jpeg) printf '\xff\xd8\xff' >menu.png ;;
+  png) head -c 16 play.png >menu.png ;;
+  corrupt) { head -c 16 play.png; tail -c 12 play.png; } >menu.png ;;
+  double-png) cat play.png >>menu.png ;;
+  double-jpeg)
+    base64 -d <<<'/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAQABADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLAFF/f//Z' >play.png
+    cat play.png play.png >menu.png ;;
+esac
+jq -n --arg commit "$2" --arg zip "$(sha256sum <game.zip | cut -d' ' -f1)" \
+  --arg play "$(sha256sum <play.png | cut -d' ' -f1)" \
+  --arg img "$(sha256sum <menu.png | cut -d' ' -f1)" '{
+    $commit,platform:"windows",checks:[{name:"launch",result:"passed"}],
+    captures:[{view:"menu",file:"menu.png",sha256:$img},{view:"play",file:"play.png",sha256:$play}],
+    package:{file:"game.zip",sha256:$zip,locator:"private:package",launch:"Start Game.exe"}}' |
+  jq "${CHANGE:-.}" >manifest.json
+case "${BAD:-}" in
+  missing) rm game.zip ;;
+  empty) : >game.zip ;;
+  link) mv game.zip original; ln -s original game.zip ;;
+  outside) cp game.zip ../escape.zip ;;
+  image-link) ln -sf play.png menu.png ;;
+  image-outside) cp menu.png ../escape.png ;;
+  altered) echo extra >>menu.png ;;
+  swap) mv "$3" "$3.old"; ln -s "$3.old" "$3" ;;
+esac
+RUNNER
+chmod 700 "$runner"
+git worktree add -qb feat/outputs "$tmp/outputs" main
+cd "$tmp/outputs"
+build_args=(--output build:windows --views 'menu,play')
+reject 'build' run start main --output draft "${build_args[@]}" <<<"Build"
+configure() {
+  jq --arg path "$1" '.["example/project"] |= (.grants += ["build"] | .limits.builds=40 |
+    .limits.attempts=40 | .runners.windows=[$path,"fixed arg"])' "$tmp/publish" >"$policy"
+}
+configure "$runner"
+sed -i 's/"attempts": 40/"attempts": 1/' "$policy"
+reject 'attempt|budget|publish' run start main --output draft "${build_args[@]}" <<<"Build"
+configure "$runner"
+reject 'windows|draft' run start main "${build_args[@]}" <<<"Build"
+reject 'linux|runner' run start main --output draft --output build:linux --views menu <<<"Build"
+for path in 'relative' "$PWD/runner"; do
+  configure "$path"
+  reject 'runner|absolute|repository' run start main --output draft "${build_args[@]}" <<<"Build"
+done
+configure "$runner"
+new_run game "${build_args[@]}"
+out="$(run status)"
+[[ $out == *windows* && $out == *menu* && $out == *play* ]] || fail "$out"
+verified
+paused 'draft|publish' build "$id"
+published
+paused 'build' finish "$id"
+git push -q origin --delete "$branch"
+paused 'publish|origin|branch|remote' build "$id"
+git push -q origin HEAD
+chmod g+w "$runner"
+reject 'runner|writ' run build "$id"
+chmod 700 "$runner"
+[[ ! -e $BUILDS && $(run status) == *'not run'* ]] || fail "untrusted or unpublished build"
+if [[ $(run status) == *': paused'* ]]; then run resume "$id"; fi
+bad_build() {
+  BAD="$1" CHANGE="${3:-.}" reject "$2" run build "$id"
+  run status | rg -i "^build: .*failed.*($2)" >/dev/null || fail "missing reason: $*"
+  if [[ $(run status) == *': paused'* ]]; then run resume "$id"; fi
+}
+bad_build manifest commit '.commit="other"'
+bad_build manifest platform '.platform="linux"'
+bad_build manifest checks 'del(.checks)'
+bad_build manifest launch '.checks=[]'
+bad_build manifest launch '.checks[0].name="compile"'
+bad_build manifest smoke '.checks+=[{name:"smoke",result:"failed"}]'
+bad_build manifest package 'del(.package)'
+bad_build manifest location 'del(.package.locator)'
+bad_build manifest launch '.package.launch=" "'
+bad_build manifest 'package.*match' '.package.sha256=("0"*64)'
+bad_build manifest menu 'del(.captures[0])'
+bad_build manifest 'menu.*match' '.captures[0].sha256=("0"*64)'
+for bad in missing empty link; do bad_build "$bad" package; done
+for bad in image-link text altered jpeg png corrupt double-png double-jpeg; do bad_build "$bad" menu; done
+bad_build swap 'folder|directory'
+bad_build outside package '.package.file="../escape.zip"'
+bad_build image-outside menu '.captures[0].file="../escape.png"'
+paused 'build' finish "$id"
+run build "$id"
+[[ $(tail -1 "$BUILDS") == "$head" && $(run status) == *passed* ]] || fail "build missing"
+git commit -q --allow-empty -m 'fix: game'
+head="$(git rev-parse HEAD)"
+verified
+rg -qi stale "$body" || fail "old build still current"
+published 42
+paused 'build' finish "$id"
+run build "$id"
+run body "$id" >"$body"
+rg -qi 'build.*passed' "$body" || fail "build not in draft"
+if rg -q 'private:package|Game.exe|/tmp/' "$body"; then fail "private evidence in draft"; fi
+published 42
+out="$(run finish "$id")"
+digest="$(echo fetched | sha256sum | cut -d' ' -f1)"
+[[ $out == *"$url"* && $out == *private:package* && $out == *"$digest"* && $out == *'Start Game.exe'* ]] || fail "$out"
+[[ $(run finish "$id") == "$out" ]] || fail "cannot recover finished report"
 echo "autopilot runs: ok"

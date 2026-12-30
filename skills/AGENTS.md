@@ -10,7 +10,7 @@ One folder per `/solo:*` skill. Each holds a `SKILL.md` (frontmatter `name` and 
 | adr/ | Architecture decision record into `docs/adr/` |
 | appdev/ | App task placement, machine handoffs through `plan/`, UI evidence per target |
 | gamedev/ | Game task placement, machine handoffs through `plan/`, play evidence and appearance approval |
-| autopilot/ | Opt-in unattended run up to verified commits or an unreviewed draft pull request: the user's policy (`scripts/policy.sh`) and the run's private record (`scripts/run.sh`) |
+| autopilot/ | Opt-in unattended run up to verified commits or an unreviewed draft pull request with a playable build: the user's policy (`scripts/policy.sh`), the run's private record (`scripts/run.sh`) and the build it sources (`scripts/build.sh`) |
 | brainstorm/ | Options landscape before a plan: three to five approaches and a pick |
 | comments/ | Triage, fix, reply to and resolve PR review threads through `scripts/threads.sh` |
 | docs/ | README, feature or API docs from codebase evidence |

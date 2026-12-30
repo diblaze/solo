@@ -77,6 +77,10 @@ policy | jq '.["example/project"] += {grants:["plan","publish"],draft_notice:"  
 refuse blank 'draft_notice'
 policy | jq '.["example/project"] += {grants:["plan","publish"],draft_notice:"Closes #1"}' >"$file"
 refuse closing 'close|draft_notice'
+policy | jq '.["example/project"] |= (.grants+=["build"] | .runners.windows=["/opt/runner"])' >"$file"
+refuse budget 'builds'
+policy | jq '.["example/project"] |= (.grants+=["build"] | .limits.builds=1)' >"$file"
+refuse runners 'runners'
 policy >"$file"
 mkdir solo
 cp "$file" solo/
