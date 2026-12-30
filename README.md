@@ -23,7 +23,7 @@ flowchart LR
   ready --> merge["Merge, on your yes<br/>rebase-merge, never squash; issue closes"]
 ```
 
-The approval question carries the plan summary in its preview. Revise fixes the plan in the session, or sends one message back to the planner with the defect when the planner wrote it, and drop deletes the change folder. `/solo:ship` runs the whole chain with the same approval points.
+OpenCode shows the plan summary in chat before asking for approval. Claude Code shows it in the approval option's preview. Revise fixes the plan in the session, or sends one message back to the planner with the defect when the planner wrote it, and drop deletes the change folder. `/solo:ship` runs the whole chain with the same approval points.
 
 While an isolated check runs, Solo can draft a report or PR body in memory if the host reports completion and can stop the whole job, child processes included. Otherwise it runs the check in the foreground. Work waits for a confirmed pass. Execute checks every commit after the status edit, and PR-ready checks the final range after any rewrites and spec fold. The small-fix lane keeps its focused checks.
 

@@ -9,10 +9,10 @@
 - [x] 1.5 Test "OpenCode map warns before replacing fallback instructions" and standard's confirmation warning (E21); keep "Repo with CLAUDE.md warned" for Claude Code. Remove the installed implementer's model override hint and test shell and JS command variants (E8, E14). Verify: `bash opencode/install.test.sh` and `bash tests/guards.test.sh`
 
 ## 2. Plan approval readable in OpenCode
-- [ ] 2.1 Failing case "Plan printed before the question in OpenCode" in `opencode/install.test.sh` (E12, E13): installed plan step 5 prints the change path, summary, requirement names, open questions and PR split in chat before the question tool, also on revise; the approve option's `description` holds the path; approve / revise / drop and "Nothing else edits until then" remain; no option preview is named in `solo-plan` or `solo-ship`
-- [ ] 2.2 `adapt()` rules in `opencode/install.sh` for E12, sources unchanged so the cases "Summary shown in the approval dialog" and "Windows path shown under WSL" in `tests/guards.test.sh` still pass; verify: `bash opencode/install.test.sh && bash tests/guards.test.sh`
+- [x] 2.1 Failing case "Plan printed before the question in OpenCode" in `opencode/install.test.sh` (E12, E13): installed plan step 5 prints the change path, summary, requirement names, open questions and PR split in chat before the question tool, also on revise; the approve option's `description` holds the path; approve / revise / drop and "Nothing else edits until then" remain; no option preview is named in `solo-plan` or `solo-ship`
+- [x] 2.2 `adapt()` rules in `opencode/install.sh` for E12, sources unchanged so the cases "Summary shown in the approval dialog" and "Windows path shown under WSL" in `tests/guards.test.sh` still pass; verify: `bash opencode/install.test.sh && bash tests/guards.test.sh`
 
-- [ ] 2.3 Verify "Revise amends and asks again" in the installed and source gate tests (E12, E13): `bash opencode/install.test.sh` and `bash tests/guards.test.sh`
+- [x] 2.3 Verify "Revise amends and asks again" in the installed and source gate tests (E12, E13): `bash opencode/install.test.sh` and `bash tests/guards.test.sh`
 
 ## 3. Checks and CI without Claude Code
 - [ ] 3.1 Failing cases in `tests/guards.test.sh` (E15), each on temp fixtures and then on the repo: "Claude Code in hooks or CI refused" (scans `.github/`, `lefthook.yml` and `scripts/` for the command and the package; red today on E1), "Broken plugin manifest refused" (one fixture per defect in the scenario, read with `jq`) and "Broken skill or agent header refused" (one fixture per defect)

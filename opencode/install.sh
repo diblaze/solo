@@ -56,6 +56,9 @@ adapt() {
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/\\.\\./([a-z0-9-]+)/([A-Za-z0-9_./-]*)|'$d/solo-\\1/\\2'|g" \
     -e "s|\\\$\\{CLAUDE_SKILL_DIR\\}/([A-Za-z0-9_./-]*)|'$d/solo-$s/\\1'|g" \
     -e 's|^!`(.*)`$|First run `\1` and read its output.|' \
+    -e 's|Gate: (AskUserQuestion .* approve / revise / drop); the dialog hides chat, .* carries the plan: (.*) Question rejected for its preview → print the summary in chat and ask again with the change path|Gate: Print the plan in chat: \2 Then use \1. Put the change path|' \
+    -e 's|then ask again with a fresh preview|then print the revised plan in chat and ask again|' \
+    -e "s|the summary in the approve option's preview|the summary in chat before the question|" \
     -e 's|One AskUserQuestion round|One round of the question tool|g' \
     -e 's|AskUserQuestion|the question tool|g' \
     -e "s|via SendMessage|through the subagent tool with the planner's sessionID|g" \

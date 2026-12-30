@@ -236,6 +236,15 @@ has "$(cat "$S/solo-review/SKILL.md")" 'dispatch.*--hard.*solo/reviewer-hard.*fa
 has "$(cat "$S/solo-review/SKILL.md")" 'For a named reviewer use only that agent'
 ! rg -n -g '*.md' 'effort: "|model: "(opus|fable)"' "$C" || fail "Claude dispatch parameters"
 
+case="Plan printed before the question in OpenCode"
+gate="$(rg '^5\. Gate:' "$S/solo-plan/SKILL.md")"
+[[ $gate == *'in chat'*'absolute change path'*'WSL_DISTRO_NAME'*'3-line summary'*'requirement names per capability'*'## Open Questions'*'PR split'*'the question tool'* ]] ||
+  fail "full plan must precede the question"
+[[ $gate == *'one-line question'*'approve / revise / drop'*'change path'*'`description`'*'Revise →'*'validate-change.sh'*'in chat'*'ask again'*'Nothing else edits until then.'* ]] ||
+  fail "missing path, consent or revised plan"
+has "$(cat "$S/solo-ship/SKILL.md")" 'approve / revise / drop.*summary in chat'
+! rg -n 'preview' "$S"/solo-{plan,ship}/SKILL.md || fail "unsupported option preview"
+
 case="Commit guard plugin installed"
 fresh; install 0
 cmp -s "$R/opencode/plugins/solo-commit-guard.js" "$C/plugins/solo-commit-guard.js" || fail "plugin not copied"
