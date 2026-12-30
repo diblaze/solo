@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.1.0](https://github.com/diblaze/solo/compare/solo--v3.0.1...solo--v3.1.0) (2026-12-30)
+
+
+### Features
+
+* **autopilot:** publish verified drafts ([04fb585](https://github.com/diblaze/solo/commit/04fb58501d29347a788d0569efdbe73bbaaa55c9))
+* **autopilot:** run through verified local commits ([08a7d0f](https://github.com/diblaze/solo/commit/08a7d0fa4317dae99aab53630cf81825e3ddf036))
+* **autopilot:** verify private playable builds ([1625a7c](https://github.com/diblaze/solo/commit/1625a7c5629e10ef25099203cf35c929d01ec21c))
+* **autopilot:** verify remote fleet checks ([ff00665](https://github.com/diblaze/solo/commit/ff006653501e3058b15c908be34bebe89004c7a3))
+* **pr-ready:** support draft-only updates ([c53effb](https://github.com/diblaze/solo/commit/c53effb8a6523a68d781001368130aaa0247cf3e))
+
 ## [3.0.1](https://github.com/diblaze/solo/compare/solo--v3.0.0...solo--v3.0.1) (2026-12-29)
 
 
