@@ -33,6 +33,7 @@ case "$1 $2" in
     if [[ $2 == - ]]; then cat >"$FORGE/body"; else cp "$2" "$FORGE/body"; fi
     echo https://github.com/example/project/pull/42 ;;
   'pr view')
+    [[ -z ${VIEW_FAIL:-} ]] || exit 1
     case "$*" in
       *'--json labels '*) echo type:feat; exit ;;
       *'--json url --jq'*) echo https://github.com/example/project/pull/42; exit ;;
@@ -507,4 +508,135 @@ out="$(run finish "$id")"
 digest="$(echo fetched | sha256sum | cut -d' ' -f1)"
 [[ $out == *"$url"* && $out == *private:package* && $out == *"$digest"* && $out == *'Start Game.exe'* ]] || fail "$out"
 [[ $(run finish "$id") == "$out" ]] || fail "cannot recover finished report"
+
+# Fleet replies come from the session. Bind them to the task returned at submission.
+git worktree add -qb feat/fleet-start "$tmp/fleet-start" main
+cd "$tmp/fleet-start"
+reject 'grant.*remote-check' run start main --output draft --output remote-check <<<"Test"
+fleet_policy() {
+  jq --argjson attempts "$1" '.["example/project"] |= (.grants+=["remote-check"] | .limits.attempts=$attempts |
+    .remote_check={workflow:"smoke",tags:["linux"]})' "$tmp/publish" >"$policy"
+}
+fleet_policy 1
+reject 'attempt|publish' run start main --output draft --output remote-check <<<"Test"
+fleet_policy 12
+reject 'draft' run start main --output remote-check <<<"Test"
+new_run fleet --output remote-check
+verified
+paused 'draft|publish' allow "$id" remote-check
+published
+paused 'remote' finish "$id"
+grant_remote() {
+  local details
+  details="$(run allow "$id" remote-check)"
+  [[ $details == *"$head"* && $details == *smoke* && $details == *linux* ]] || fail "missing dispatch details: $details"
+}
+queue() {
+  grant_remote
+  run remote "$id" "$1" "$head" smoke queued
+  [[ $(run status) == *"$1"* ]] || fail "lost queued task"
+}
+grant_remote
+paused 'queued|task' remote "$id" stray "$head" smoke succeeded
+queue task-1
+paused task remote "$id" other "$head" smoke succeeded
+queue task-2
+paused 'revision|commit|head' remote "$id" task-2 "$base" smoke succeeded
+queue task-3
+paused 'workflow|check name' remote "$id" task-3 "$head" other succeeded
+for result in failed canceled expired lost running; do
+  queue "task-$result"
+  reject "$result" run remote "$id" "task-$result" "$head" smoke "$result"
+  run status | rg -i '^remote-check: .*(failed|not run)' >/dev/null || fail "accepted $result"
+  if [[ $(run status) == *': paused'* ]]; then run resume "$id"; fi
+  paused remote finish "$id"
+done
+queue task-ok
+run remote "$id" task-ok "$head" smoke succeeded
+run body "$id" >"$body"
+rg -qi 'remote.*passed' "$body" || fail "missing remote result"
+paused 'draft|text' finish "$id"
+published 42
+git commit -q --allow-empty -m 'fix: search again'
+head="$(git rev-parse HEAD)"
+verified
+rg -qi 'remote.*stale' "$body" || fail "remote result still current"
+published 42
+paused remote finish "$id"
+queue task-new
+run remote "$id" task-new "$head" smoke succeeded
+run body "$id" >"$body"
+published 42
+run finish "$id"
+
+fleet_policy 2
+new_run limited --output remote-check
+verified
+published
+for task in one two; do
+  queue "$task"
+  reject failed run remote "$id" "$task" "$head" smoke failed
+  if [[ $(run status) == *': paused'* ]]; then run resume "$id"; fi
+done
+paused 'limit|attempt' allow "$id" remote-check
+
+fleet_policy 6
+new_run pending --output remote-check
+verified
+published
+queue held
+paused 'pending|reconcile' verify "$id" -- test -f file
+queue held-again
+preview 42
+reject 'pending|reconcile' run "${publish[@]}"
+[[ $code == 3 ]] || fail "allowed publication while waiting"
+for change in '.workflow="other"' '.tags=["other"]'; do
+  jq ".[\"example/project\"].remote_check |= ($change)" "$policy" >"$tmp/changed"
+  cp "$tmp/changed" "$policy"
+  reject 'remote|workflow|tags' run resume "$id"
+  fleet_policy 6
+done
+run resume "$id"
+grant_remote
+VIEW_FAIL=1 reject 'read.*draft' run remote "$id" interrupted-queue "$head" smoke queued
+[[ $code == 3 && $(run status) == *'task interrupted-queue'* ]] || fail "lost task after draft lookup failed"
+run resume "$id"
+grant_remote
+paused 'reused' remote "$id" interrupted-queue "$head" smoke queued
+queue held-final
+VIEW_FAIL=1 paused 'read.*draft' remote "$id" held-final "$head" smoke succeeded
+run status | rg '^remote-check: passed' >/dev/null || fail "lost pass after draft lookup failed"
+
+fleet_policy 2
+new_run moving --output remote-check
+verified
+published
+queue moving
+moved="$(git commit-tree "$base^{tree}" -p "$base" -m 'advance main')"
+git push -q origin "$moved:refs/heads/main"
+paused 'base|verified' remote "$id" moving "$head" smoke succeeded
+run status | rg '^remote-check: passed' >/dev/null || fail "lost pass when base moved"
+paused 'base|verif' finish "$id"
+git --git-dir="$OFFLINE_ORIGIN" update-ref refs/heads/main "$base" "$moved"
+verified
+published 42
+run finish "$id"
+
+# Both results fit the initial publication and one final draft update.
+jq --arg runner "$runner" '.["example/project"] |= (.grants+=["build"] | .limits.builds=1 |
+  .runners.windows=[$runner,"fixed arg"])' "$policy" >"$tmp/both"
+cp "$tmp/both" "$policy"
+new_run combined --output remote-check "${build_args[@]}"
+paused 'remote check is not run' build "$id"
+verified
+published
+paused 'remote check is not run' build "$id"
+queue task-both
+run remote "$id" task-both "$head" smoke succeeded
+run build "$id"
+run body "$id" >"$body"
+rg -qi 'remote.*passed' "$body" || fail "remote check lost after build"
+rg -qi 'build.*passed' "$body" || fail "missing combined build"
+published 42
+run finish "$id"
 echo "autopilot runs: ok"

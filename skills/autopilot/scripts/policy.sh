@@ -4,7 +4,8 @@
 # ${XDG_CONFIG_HOME:-$HOME/.config}/solo/autopilot.json, and never writes that file. Refuses a policy that
 # is missing, malformed, a link, writable by another account, inside a repository, silent on the current
 # repository, or that holds an unknown field or grant in any entry, the grant publish without draft_notice,
-# the user's own text for a draft no person has reviewed, or the grant build without limits.builds and runners.
+# the user's own text for a draft no person has reviewed, build without limits.builds and runners, or
+# remote-check without remote_check.
 # The run script sources this file for the same checks.
 set -euo pipefail
 die() { echo "${0##*/}: $*" >&2; exit 1; }
@@ -76,11 +77,17 @@ entry() {
   local out base
   out="$(jq -r --arg repo "$1" '
     def refuse: "\(.)\n" | halt_error(1);
+    def name: type == "string" and test("\\S") and (test("[\\x00-\\x1f\\x7f]") | not);
     def problem:
-      if type != "object" or keys - ["draft_notice", "runners"] != ["base", "grants", "limits"] then
-        "needs exactly the fields base, grants and limits, draft_notice for the grant publish and runners for build"
+      if type != "object" or keys - ["draft_notice", "runners", "remote_check"] != ["base", "grants", "limits"] then
+        "needs base, grants and limits; only draft_notice, runners and remote_check may be added"
       elif (.base | type != "string" or test("[\\s\\x00]") or startswith("-") or . == "HEAD" or . == "") then "base is not a branch name"
-      elif (.grants | type != "array" or length == 0 or . - ["plan", "publish", "build"] != []) then "grants must list plan, publish or build and nothing else"
+      elif (.grants | type != "array" or length == 0 or . - ["plan", "publish", "build", "remote-check"] != []) then
+        "grants must list plan, publish, build or remote-check and nothing else"
+      elif (has("remote_check") or any(.grants[]; . == "remote-check")) and
+        (.remote_check | type != "object" or keys != ["tags", "workflow"] or (.workflow | name | not) or
+          (.tags | type != "array" or any(.[]; name | not))) then
+        "remote_check needs exactly a workflow name and a list of tags"
       elif (has("draft_notice") or any(.grants[]; . == "publish")) and (.draft_notice | type != "string" or (test("\\S") | not)) then
         "the grant publish needs draft_notice, your text for unreviewed drafts"
       elif (.draft_notice // "" | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+\\S*(#|gh-|/issues/)[0-9]"; "i")) then

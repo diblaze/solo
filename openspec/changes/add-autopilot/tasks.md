@@ -31,8 +31,10 @@ Script cases use temporary `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, a throwaway r
 - [x] 4.4 Install FFmpeg for the capture tests in CI and document the decoder prerequisite. Verify with `actionlint` and the offline suite.
 
 ## 5. Remote check through the fleet (PR 3, ~140 lines)
-- [ ] 5.1 Failing cases in `skills/autopilot/scripts/run.test.sh` prove "Remote check passed for the published revision", "Remote result for another revision refused" (task, revision, check name) and "Lost remote check is not a pass" (failed, canceled, expired, lost, running; `finish` refused while it is requested); the start cases gain a remote check without its grant and one without a draft; a text case proves "Fleet tool unavailable".
-- [ ] 5.2 `policy.sh`: grant `remote-check`, `remote_check`. `run.sh`: `start --output remote-check`, `allow <run> remote-check` (head published, attempts) and `remote <run> <task> <commit> <workflow> <status>`; the skill's paragraph: follow the installed Helmshift skill, the policy's named check only, no package, no agent session, no other channel (E20); README lines; verify: 5.1 passes.
+- [x] 5.1 Failing cases in `skills/autopilot/scripts/run.test.sh` prove "Remote check passed for the published revision", "Result without a queued task refused", "Remote result for another revision refused" (task, revision, check name) and "Lost remote check is not a pass" (failed, canceled, expired, lost, running; `finish` refused while it is requested); the start cases gain a remote check without its grant and one without a draft; a text case proves "Fleet tool unavailable".
+- [x] 5.2 `policy.sh`: grant `remote-check`, `remote_check`. `run.sh`: `start --output remote-check`, `allow <run> remote-check` (head published, attempts) and `remote <run> <task> <commit> <workflow> <status>` (record `queued` before waiting, then compare the result); the skill's paragraph: follow the installed Helmshift skill, the policy's named check only, no package, no agent session, no other channel (E20); README lines; verify: 5.1 passes.
+
+- [x] 5.3 Prove "Remote check precedes the requested build", "Pending check stays bound to its dispatch" and "Matching result survives a moved base" in `skills/autopilot/scripts/run.test.sh`. Preserve a matched result for the same head in `run.sh` and recheck publication before continuing.
 
 ## 6. Check (PR 3)
-- [ ] 6.1 `lefthook run pre-push --all-files` (E24)
+- [x] 6.1 `lefthook run pre-push --all-files` (E24)

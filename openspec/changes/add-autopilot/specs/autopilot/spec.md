@@ -293,6 +293,11 @@ The system SHALL send a requested remote check only as the named check the polic
 - **WHEN** the result is recorded
 - **THEN** the remote check is shown as passed for that revision
 
+#### Scenario: Result without a queued task refused
+- **GIVEN** a grant for the named remote check at the published revision
+- **WHEN** a result arrives before the session records the task identifier returned by the fleet
+- **THEN** the run pauses without accepting the result
+
 #### Scenario: Remote result for another revision refused
 - **GIVEN** a result whose task, revision or check name differs from what was queued
 - **WHEN** the result is recorded
@@ -307,3 +312,18 @@ The system SHALL send a requested remote check only as the named check the polic
 - **GIVEN** a requested remote check and a session without the fleet tool
 - **WHEN** the run reaches the remote check
 - **THEN** it is reported as not run, no other channel stands in, and no handoff prompt is written
+
+#### Scenario: Remote check precedes the requested build
+- **GIVEN** a request for both a remote check and a playable build
+- **WHEN** the check has not passed for the published head
+- **THEN** the build is refused without spending a build attempt
+
+#### Scenario: Pending check stays bound to its dispatch
+- **GIVEN** a remote task waiting for a result
+- **WHEN** the session tries to verify or publish again, or resume with different workflow or tags
+- **THEN** the run refuses that step and cannot accept a result under a different policy target
+
+#### Scenario: Matching result survives a moved base
+- **GIVEN** a queued task for the published head and a matching successful result
+- **WHEN** the base moves or a publication check fails while recording the result
+- **THEN** the run pauses with the result preserved for that head and requires current verification and publication before finishing

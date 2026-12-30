@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The record of one unattended run. Every command works only from the run's own work tree and branch.
-#   start <base> [--output draft [--output build:<platform> --views <a,b>]]
+#   start <base> [--output draft [--output remote-check] [--output build:<platform> --views <a,b>]]
 #                            records a run for the request on stdin; needs a fresh branch and a clean tree
 #   allow <run> plan <slug>  validates the plan, creates or reuses its issue and records approval
 #   allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f>
@@ -18,9 +18,12 @@
 #                            records the settled review of the verified head; any other result pauses
 #   mark <run> pr <url>      records the draft, after reading it and its text back from GitHub
 #   body <run>               prints the draft's text
+#   allow <run> remote-check spends one attempt and prints the published commit, workflow and tags
+#   remote <run> <task> <commit> <workflow> <status>
+#                            binds one queued task, then records the result for that task only
 #   build <run>              runs the policy's runner at the published head and proves what it left (build.sh)
 #   finish <run>             ends the run on verified, reviewed commits and, when asked for, their live draft and
-#                            passed build, and prints where the private package is; on a finished run it only
+#                            passed outputs, and prints where the private package is; on a finished run it only
 #                            prints that report again
 # Exit 0 is the only yes. 3: refused and paused. 1: refused or failed. 2: bad arguments.
 # State lives in ${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot/<run>/, for this account only.
@@ -39,7 +42,7 @@ runs="${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot"
 branch="$(git symbolic-ref -q HEAD)" || branch=""
 branch="${branch#refs/heads/}"
 usage() {
-  echo "usage: ${0##*/} start <base> [--output draft [--output build:<platform> --views <a,b>]] | allow <run> plan <slug> | allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f> | use <run> publish | check <run> [<slug>] | spend <run> dispatch | verify <run> -- <check…> | mark <run> review <result> | mark <run> pr <url> | body <run> | build <run> | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
+  echo "usage: ${0##*/} start <base> [--output draft [--output remote-check] [--output build:<platform> --views <a,b>]] | allow <run> plan <slug> | allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f> | use <run> publish | check <run> [<slug>] | spend <run> dispatch | verify <run> -- <check…> | mark <run> review <result> | mark <run> pr <url> | body <run> | allow <run> remote-check | remote <run> <task> <commit> <workflow> <status> | build <run> | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
   exit 2
 }
 
@@ -51,9 +54,9 @@ put() {
   new="$(mktemp "$dir/new.XXXXXX")" && jq "$@" "$dir/state.json" >"$new" && mv -f -- "$new" "$dir/state.json" ||
     die "cannot write $dir"
 }
-# built: a jq prefix; build($at) is what the last build is worth at that revision.
-built='def build($at): if .build.head == $at then .build.result
-  elif (.build.result // "not run") == "not run" then "not run" else "stale" end; '
+# What a recorded output is worth at a given revision.
+results='def result($output; $at): if $at and $output.head == $at then $output.result
+  elif ($output.result // "not run") == "not run" then "not run" else "stale" end; '
 # Held until exit. Close fd 9 in helpers that may start a daemon.
 lock() { exec 9>>"$runs/lock" && flock 9 || die "cannot lock $runs"; }
 line() {
@@ -114,12 +117,13 @@ active() {
 }
 
 start() {
-  local base="$1" draft="" platform="" views="" request data content repo allowed revision remote value name live="" dir
+  local base="$1" draft="" fleet="" platform="" views="" request data content repo allowed revision remote value name live="" dir
   local word='[A-Za-z0-9][A-Za-z0-9._-]*'
   shift
   while (($#)); do
     case "$1 ${2:-}" in
       "--output draft") draft=draft ;;
+      "--output remote-check") fleet="remote-check" ;;
       "--output build:"?*) [[ -z $platform ]] || usage; platform="${2#build:}" ;;
       "--views "?*) [[ -z $views ]] || usage; views="$2" ;;
       *) usage ;;
@@ -136,10 +140,15 @@ start() {
   repo="$(repository)"
   allowed="$(entry "$repo" "$data")"
   [[ "$(jq -r .base <<<"$allowed")" == "$base" ]] || die "$base is not the policy's base for $repo"
-  for name in plan ${draft:+publish}; do
+  for name in plan ${draft:+publish} ${fleet:+remote-check}; do
     jq -e --arg step "$name" 'any(.grants[]; . == $step)' <<<"$allowed" >/dev/null ||
       die "the policy does not grant $name, which ${draft:+the output draft of }a run needs"
   done
+  if [[ -n $fleet ]]; then
+    [[ -n $draft ]] || die "the output remote-check needs the output draft"
+    jq -e '.limits.attempts >= 2' <<<"$allowed" >/dev/null ||
+      die "remote-check needs at least 2 publish attempts to update the draft after the check"
+  fi
   [[ -z $draft ]] || direct "$repo"
   [[ -z $platform ]] || deliverable "$allowed" "$platform" "$draft"
   [[ -n $branch ]] || die "detached HEAD; a run needs its own branch"
@@ -163,12 +172,13 @@ start() {
   dir="$(mktemp -d "$runs/run-XXXXXXXX")"
   jq -Rs --arg run "${dir##*/}" --arg repository "$repo" --arg worktree "$root" --arg branch "$branch" \
     --arg base "$base" --arg revision "$revision" --arg policy "$content" --arg draft "$draft" \
-    --arg platform "$platform" --arg views "$views" \
+    --arg platform "$platform" --arg views "$views" --arg fleet "$fleet" \
     --argjson allowed "$allowed" --argjson now "$(date +%s)" '
       {$run, $repository, $worktree, $branch, $base, $revision, request: rtrimstr("\n"), $policy,
-       outputs: [$draft | select(. != "")], notice: $allowed.draft_notice,
+       outputs: [$draft, $fleet | select(. != "")], notice: $allowed.draft_notice,
        grants: $allowed.grants, limits: $allowed.limits, used: {}, started: $now,
        deadline: ($now + $allowed.limits.minutes * 60), state: "running", step: "start"}
+      | if $fleet == "" then . else .remote_check = $allowed.remote_check end
       | if $platform == "" then . else .outputs += ["build:" + $platform] | .platform = $platform
           | .views = ($views / ",") | .runner = $allowed.runners[$platform] end' \
     <<<"$request" >"$dir/new" && mv -- "$dir/new" "$dir/state.json" ||
@@ -240,7 +250,10 @@ check() {
 # granted <step>: the policy names the step and its attempts, or for a build its builds, are not used up.
 granted() {
   local limit=attempts
-  [[ $1 != build ]] || limit=builds
+  if [[ $1 == build ]]; then
+    limit=builds
+    require_remote
+  fi
   is --arg step "$1" 'any(.grants[]; . == $step)' || halt "the policy does not grant the step $1"
   is --arg step "$1" --arg limit "$limit" '(.used[$step] // 0) < .limits[$limit]' ||
     halt "the step $1 reached its limit of $(get --arg limit "$limit" '.limits[$limit]') $limit"
@@ -249,6 +262,7 @@ granted() {
 allow() {
   local step="$2" slug="${3:-}" why scope prop status issue repo recorded current
   [[ $step =~ ^[a-z]+(-[a-z]+)*$ ]] || usage
+  if [[ $step == remote-check && $# == 2 ]]; then remote "$1"; return; fi
   active "$1" "$step"
   granted "$step"
   [[ $step == plan ]] || usage
@@ -300,6 +314,7 @@ live_base() {
 verify() {
   local base head passed=""
   ready "$1"
+  is '.remote.pending == null' || halt "reconcile the pending remote check before verifying again"
   put 'del(.verified) | .step = "verify"'
   clean || halt "changed or untracked files; verify needs a clean work tree"
   base="$(live_base "$(get .base)")" || halt "cannot read $(get .base) from origin"
@@ -366,7 +381,7 @@ adopt() {
   [[ -n $url ]] || halt "the history of $branch is ambiguous: no single pull request there holds the text this run sent"
   put --arg url "$url" '.pr = $url'
 }
-# current: the text this run last sent is the one body prints now, the build's result included.
+# current: the text this run last sent is the one body prints now, all results included.
 current() { is --arg text "$(draft_text)" '.sent.text == $text'; }
 # published: origin's branch and the recorded live draft both hold the verified head. A failed build changes the
 # text but not the revision, so a retry does not need current.
@@ -376,6 +391,52 @@ published() {
   remote="$(origin_tip)" || halt "cannot read $branch from origin"
   [[ $remote == "$(get .verified.head)" ]] || halt "origin does not hold $branch at the verified head"
   live_draft "$(get .pr)"
+}
+
+require_remote() {
+  if is .remote_check && ! is "$results"'result(.remote; .verified.head) == "passed"'; then
+    halt "the remote check is $(get "$results"'result(.remote; .verified.head)') at this revision"
+  fi
+}
+
+# Helmshift belongs to the session. Recheck the publication at grant, queue and result.
+remote() {
+  local why
+  ready "$1"
+  is .remote_check || halt "the request did not ask for a remote check"
+  if (($# > 1)); then
+    is '.remote.pending == true and .remote.head == .verified.head and .verified.draft == true and
+      .verified.review == "independent"' || halt "no live remote-check grant for this head"
+    is --arg head "$3" '.remote.head == $head' && [[ $(git rev-parse HEAD) == "$3" ]] || halt "remote check revision mismatch"
+    is --arg workflow "$4" '.remote_check.workflow == $workflow' || halt "remote check workflow mismatch"
+    [[ $2 == *[![:space:]]* && $2 != *[[:cntrl:]]* ]] || halt "invalid remote task identifier"
+    if [[ $5 == queued ]]; then
+      is --arg task "$2" '.remote.task == null and all(.tasks[]?; . != $task)' || halt "remote task already queued or reused"
+      put --arg task "$2" '.remote.task = $task | .tasks += [$task]'
+    else
+      is --arg task "$2" '.remote.task == $task' || halt "remote result does not match the queued task"
+      # A moved base or unavailable draft blocks progress, not the result for this commit.
+      put --arg status "$5" 'del(.remote.pending, .verified.grant) |
+        .remote.result = (if $status == "succeeded" then "passed" else "failed" end)'
+      [[ $5 == succeeded ]] || halt "remote check returned $5; reconcile the task before retrying"
+    fi
+  fi
+  proven review
+  why="$(direct "$(get .repository)" 2>&1)" || halt "$why"
+  published
+  gate
+  clean && [[ $(git rev-parse HEAD) == "$(get .verified.head)" ]] || halt "work tree or head changed during the remote check"
+  if (($# == 1)); then
+    granted remote-check
+    is '.remote.pending == null' || halt "a remote check is already pending; reconcile the task before retrying"
+    is "$results"'result(.remote; .verified.head) != "passed"' || halt "the remote check already passed for this head"
+    put '.used["remote-check"] += 1 | .step = "remote-check" | del(.verified.grant) |
+      .remote = {pending: true, head: .verified.head, result: "not run"}'
+    line
+    get -c '.remote_check + {commit: .verified.head}'
+    return
+  fi
+  line
 }
 
 mark() {
@@ -398,12 +459,13 @@ mark() {
 }
 
 draft_text() {
-  get "$built"'"This draft comes from an unattended autopilot run. No person has reviewed, tested or approved it.", "", .notice, "",
+  get "$results"'"This draft comes from an unattended autopilot run. No person has reviewed, tested or approved it.", "", .notice, "",
     "- Change: `openspec/changes/\(.slug)/`",
     "- Verified revision: `\(.verified.head)`, checked at every commit on `\(.verified.base)`",
     "- Review: \(.verified.review), by an agent",
     "- Requested output: this draft pull request, at the verified revision",
-    (select(.platform) | "- Requested output: playable build for `\(.platform)`, views \(.views | map("`\(.)`") | join(", ")): \(build(.verified.head)) at the verified revision"),
+    (select(.remote_check) | "- Requested output: remote check: \(result(.remote; .verified.head)) at the verified revision"),
+    (select(.platform) | "- Requested output: playable build for `\(.platform)`, views \(.views | map("`\(.)`") | join(", ")): \(result(.build; .verified.head)) at the verified revision"),
     "- Pending for a person: review of this draft, the open `[user]` tasks in `tasks.md` with any appearance approval, completing the change and folding its specs, the ready mark and the merge",
     "", "Refs \(.issue)"'
 }
@@ -432,6 +494,7 @@ publish() {
   put 'del(.verified.grant)'
   granted publish
   wants_draft || halt "the request did not ask for a draft"
+  is '.remote.pending == null' || halt "reconcile the pending remote check before publishing again"
   proven review
   is --arg base "$2" --arg head "$3" '.verified | .base == $base and .head == $head' ||
     halt "base $2 and head $3 are not the verified pair"
@@ -514,6 +577,9 @@ resume() {
     die "$id is bound to $(get .repository) on base $(get .base), and the policy or the repository no longer matches"
   is --argjson now "$(date +%s)" '.state == "paused" or (.state == "running" and $now >= .deadline)' ||
     die "$id is $(get .state); only a paused or expired run resumes"
+  is --argjson allowed "$allowed" '.remote_check == null or
+    (.remote_check == $allowed.remote_check and any($allowed.grants[]; . == "remote-check"))' ||
+    die "the remote-check grant, workflow or tags no longer match this run"
   check_history
   if is '.step == "issue"'; then
     plan_digest "$(get .slug)" >/dev/null || halt "cannot read plan to reconcile the issue"
@@ -522,7 +588,7 @@ resume() {
   fi
   put --arg content "$content" --argjson allowed "$allowed" --argjson now "$(date +%s)" '
     .state = "running" | .reason = null | .policy = $content | .grants = $allowed.grants | .notice = $allowed.draft_notice
-    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60 | del(.verified.grant)
+    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60 | del(.verified.grant, .remote.pending)
     | if .platform then .runner = $allowed.runners[.platform] else . end'
   line
 }
@@ -533,7 +599,7 @@ status() {
   [[ -n $run ]] || die "no run recorded for this work tree"
   load "$run"
   line
-  get --argjson now "$(date +%s)" --arg head "$(git rev-parse HEAD)" "$built"'
+  get --argjson now "$(date +%s)" --arg head "$(git rev-parse HEAD)" --arg text "$(draft_text)" "$results"'
     def left($n): [$n, 0] | max;
     "repository: \(.repository)", "work tree: \(.worktree)", "branch: \(.branch)",
     "base: \(.base) \(.revision)", "head: \($head)", "plan: \(.slug // "none")",
@@ -541,9 +607,11 @@ status() {
     "outputs: \(["verified local commits"] + .outputs | join(", "))",
     "verified: \(if .verified.head == $head then "\(.verified.base)..\($head)" else "none" end)",
     "review: \(if .verified.head == $head then .verified.review else null end // "none")",
-    "draft: \(.pr // "none")\(if .pr and (.verified.head != $head or .verified.draft != true) then ", to be published again" else "" end)",
-    (select(.platform) | "build: \(.platform) with views \(.views | join(", ")): \(build($head))\(if .build.head == $head and .build.reason then ", \(.build.reason)" else "" end)"),
+    "draft: \(.pr // "none")\(if .pr and (.verified.head != $head or .verified.draft != true) then ", to be published again" elif .pr and .sent.text != $text then ", text out of date" else "" end)",
+    (select(.remote_check) | "remote-check: \(result(.remote; $head)), workflow \(.remote_check.workflow)\(if .remote.pending then (if .remote.task then ", queued" else ", submission unconfirmed" end) else "" end)\(if .remote.task then ", task \(.remote.task)" else "" end)"),
+    (select(.platform) | "build: \(.platform) with views \(.views | join(", ")): \(result(.build; $head))\(if .build.head == $head and .build.reason then ", \(.build.reason)" else "" end)"),
     "left: \(left(.deadline - $now) / 60 | floor) minutes, \(left(.limits.attempts - (.used.plan // 0))) plan attempts, \(left(.limits.attempts - (.used.publish // 0))) publish attempts, \(left(.limits.dispatches - (.used.dispatch // 0))) agent dispatches\(if .platform then ", \(left((.limits.builds // 0) - (.used.build // 0))) builds" else "" end)",
+    (select(.remote_check) | "remote-check attempts left: \(left(.limits.attempts - (.used["remote-check"] // 0)))"),
     (.reason // empty | "reason: \(.)"),
     "request:", (.request | split("\n")[] | "  \(.)")'
 }
@@ -563,8 +631,9 @@ finish() {
   [[ "$(git rev-parse HEAD)" != "$revision" ]] || halt "$branch holds no commit on top of $revision"
   proven review
   if wants_draft; then published; fi
-  if is .platform && ! is "$built"'build(.verified.head) == "passed"'; then
-    halt "the build for $(get .platform) is $(get "$built"'build(.verified.head)') at this revision"
+  require_remote
+  if is .platform && ! is "$results"'result(.build; .verified.head) == "passed"'; then
+    halt "the build for $(get .platform) is $(get "$results"'result(.build; .verified.head)') at this revision"
   fi
   if wants_draft && ! current; then
     put 'del(.verified.draft)' # status then asks for it to be published again
@@ -575,6 +644,7 @@ finish() {
 }
 
 case "$#:${1:-}" in
+  6:remote) "$@" ;;
   2:resume | 2:body | 2:build | 2:finish | 1:status | 2:status | 2:check | 3:check | 3:allow | 4:allow | 3:pause) "$@" ;;
   *:start) [[ $# -ge 2 ]] || usage; "$@" ;;
   11:allow)
