@@ -3,7 +3,8 @@
 # Prints the current repository's entry (base, grants, limits) from the user's autopilot policy,
 # ${XDG_CONFIG_HOME:-$HOME/.config}/solo/autopilot.json, and never writes that file. Refuses a policy that
 # is missing, malformed, a link, writable by another account, inside a repository, silent on the current
-# repository, or that holds an unknown field or grant in any entry.
+# repository, or that holds an unknown field or grant in any entry, or the grant publish without draft_notice,
+# the user's own text for a draft no person has reviewed.
 # The run script sources this file for the same checks.
 set -euo pipefail
 die() { echo "${0##*/}: $*" >&2; exit 1; }
@@ -51,15 +52,39 @@ repository() {
   echo "$name"
 }
 
+# direct <repository>: origin fetches from and pushes to this repository only, never a fork or a second URL.
+direct() {
+  local push kind url host name
+  for push in "" --push; do
+    kind="${push:+push}" kind="${kind:-fetch}"
+    url="$(git remote get-url --all ${push:+"$push"} origin)" || die "cannot read origin's $kind URL"
+    # Like git: without a colon before the first slash it is a local path. The URL can hold a password, so it is not shown.
+    [[ $url != *$'\n'* && ${url%%/*} == *:* &&
+      $url =~ ^((https|ssh)://)?([^/]*@)?([A-Za-z0-9][A-Za-z0-9.-]*)(:[0-9]+)?[:/]/?([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/*$ ]] ||
+      die "origin needs exactly one $kind URL, and it must name github.com/$1"
+    host="${BASH_REMATCH[4]}" name="${BASH_REMATCH[6]%.git}"
+    # An SSH host can be an alias, or GitHub's SSH-over-443 host.
+    [[ ${BASH_REMATCH[2]} == https ]] || host="$(ssh -G "$host" | sed -n 's/^hostname //p')"
+    [[ ${host,,} != ssh.github.com ]] || host=github.com
+    [[ "${host,,}/${name,,}" == "github.com/${1,,}" ]] ||
+      die "origin's $kind URL names $host/$name; a draft needs github.com/$1 itself, not a fork"
+  done
+}
+
 # entry <repository> <snapshot>: validate every entry before printing this repository's.
 entry() {
   local out base
   out="$(jq -r --arg repo "$1" '
     def refuse: "\(.)\n" | halt_error(1);
     def problem:
-      if type != "object" or keys != ["base", "grants", "limits"] then "needs exactly the fields base, grants and limits"
+      if type != "object" or keys - ["draft_notice"] != ["base", "grants", "limits"] then
+        "needs exactly the fields base, grants and limits, and draft_notice for the grant publish"
       elif (.base | type != "string" or test("[\\s\\x00]") or startswith("-") or . == "HEAD" or . == "") then "base is not a branch name"
-      elif (.grants | type != "array" or length == 0 or . - ["plan"] != []) then "grants must list plan and nothing else"
+      elif (.grants | type != "array" or length == 0 or . - ["plan", "publish"] != []) then "grants must list plan or publish and nothing else"
+      elif (has("draft_notice") or any(.grants[]; . == "publish")) and (.draft_notice | type != "string" or (test("\\S") | not)) then
+        "the grant publish needs draft_notice, your text for unreviewed drafts"
+      elif (.draft_notice // "" | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+\\S*(#|gh-|/issues/)[0-9]"; "i")) then
+        "draft_notice must not close an issue"
       elif (.limits | type != "object" or keys != ["attempts", "dispatches", "minutes"]) then
         "limits needs exactly the fields attempts, dispatches and minutes"
       elif any(.limits[]; type != "number" or . != floor or . < 1) then "limits must be whole numbers above 0"
@@ -81,5 +106,5 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   [[ $# == 1 && $1 == check ]] || { echo "usage: policy.sh check" >&2; exit 2; }
   repo="$(repository)"
   data="$(snapshot)"
-  entry "$repo" "$data"
+  entry "$repo" "$data" | jq -c 'del(.draft_notice)'
 fi

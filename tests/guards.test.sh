@@ -35,6 +35,19 @@ has "$auto" 'step=start.*Issue intake'
 has "$auto" 'before.*partial.*stop|before.*stop.*partial'
 has "$auto" 'unrestricted|without (a )?group restriction'
 has "$auto" '[Nn]ever (create|write).*policy'
+case="Run grant stands in for the push question"
+has "${auto//$'\n'/ }" 'open-pr\.sh.*--draft.*--dry-run.*allow <run> publish.*--writes.*mark <run> pr'
+case="Run grant never covers a merge"
+has "$auto" '[Nn]ever.*merge.*(ready|setting)'
+case="Run never merges or completes"
+has "$auto" 'no `done`.*no fold|[Nn]ever.*done.*fold'
+case="Appearance stays unapproved"
+has "$auto" 'appearance.*(pending|unapproved|open)'
+case="Acceptance needs the user present"
+acceptance="$(section "$P/skills/autopilot/SKILL.md" Acceptance)"
+has "$acceptance" 'user present'
+has "$acceptance" 'every gate asks its usual'
+has "$acceptance" 'user marks the pull request ready.*Solo never does'
 for skill in plan execute standard brainstorm docs investigate gap-analysis map; do
   case="Dispatching skills route"
   picks="$(rg 'routes\.sh pick' "$P/skills/$skill/SKILL.md" || true)"
@@ -829,7 +842,9 @@ want='exec claude plugin eval "$root" --ablation none --no-publish --max-cost-us
 
 case="Model-calling eval in hooks or CI refused"
 # Everywhere a hook, workflow or plugin hook could live; docs and the suite itself may name the runner.
-hits="$(rg -l --hidden -e 'plugin eval' -e 'run\.sh' -g '!.git/' -g '!evals/' -g '!openspec/' -g '!tests/' -g '!README.md' -g '!AGENTS.md' -g '!CHANGELOG.md' -g '!skills/**/*.md' -g '!skills/**/*.test.sh' "$P" || true)"
+hits="$(rg -n --hidden -e 'plugin eval' -e 'run\.sh' -g '!.git/' -g '!evals/' -g '!openspec/' -g '!tests/' -g '!README.md' -g '!AGENTS.md' -g '!CHANGELOG.md' -g '!skills/**/*.md' -g '!skills/**/*.test.sh' "$P" |
+  sed 's@autopilot/scripts/run\.sh@autopilot@g' |
+  rg 'plugin eval|run\.sh' || true)"
 [ -z "$hits" ] || fail "may run the eval suite: $hits"
 
 case="Commit guard wired on execute"

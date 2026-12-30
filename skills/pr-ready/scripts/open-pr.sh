@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft] [--dry-run]
+# Usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft [--autopilot <run>]] [--dry-run]
 # (clean tree, on the PR branch). The IDs are the full commit IDs of the verified and approved base on
 # origin and HEAD: a mismatch with the freshly fetched base or HEAD is refused before any write, and only
 # <head-id> is pushed. --dry-run may leave them out.
@@ -11,11 +11,23 @@
 # amend! commit, and an added line outside openspec/ that holds a ponytail marker after a comment token
 # (outside inline code spans and a Markdown file's heading hashes).
 # --dry-run runs every check and read-only gh call, and prints the writes instead.
+# --draft refuses a branch with an open PR that is not a draft, or with more than one.
+# --autopilot replaces the user's yes with the run's single-use grant: the writes are worked out again and
+# autopilot must accept exactly these before the push, and the draft's again after it, else the run pauses.
+# The push expects the commit origin held when the writes were worked out and carries no tag or submodule.
+# gh reads the body on stdin, from the grant, so a file changed meanwhile never reaches the draft.
 set -euo pipefail
-usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft] [--dry-run]" >&2; exit 2; }
-die() { echo "open-pr.sh: $*" >&2; exit 1; }
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+usage() { echo "usage: open-pr.sh <base> --title <t> --body-file <f> --base-id <id> --head-id <id> [--draft [--autopilot <run>]] [--dry-run]" >&2; exit 2; }
+autopilot() { "$here/../../autopilot/scripts/run.sh" "$@"; }
+refused() { local code=$?; echo "$text" >&2; exit "$code"; } # stdout is for the PR URL
+die() {
+  echo "open-pr.sh: $*" >&2
+  [ -z "$run" ] || [ -n "$dry" ] || autopilot pause "$run" "open-pr.sh refused: $*" >&2 || true
+  exit 1
+}
 redact() { sed -E 's/[^[:space:]]*@/***@/g' >&2; } # git and ssh can name the user or password in origin's URL when they fail
-base="" title="" body="" base_id="" head_id="" draft="" dry=""
+base="" title="" body="" base_id="" head_id="" draft="" run="" dry=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --title) [ $# -ge 2 ] || usage; title="$2"; shift 2 ;;
@@ -23,18 +35,19 @@ while [ $# -gt 0 ]; do
     --base-id) [ $# -ge 2 ] || usage; base_id="$2"; shift 2 ;;
     --head-id) [ $# -ge 2 ] || usage; head_id="$2"; shift 2 ;;
     --draft) draft=1; shift ;;
+    --autopilot) [ $# -ge 2 ] && [ -n "$2" ] || usage; run="$2"; shift 2 ;;
     --dry-run) dry=1; shift ;;
     -*) usage ;;
     *) [ -z "$base" ] || usage; base="$1"; shift ;;
   esac
 done
-if [ -z "$base" ] || [ -z "$title" ] || [ -z "$body" ]; then usage; fi
+if [ -z "$base" ] || [ -z "$title" ] || [ -z "$body" ] || { [ -n "$run" ] && [ -z "$draft" ]; }; then usage; fi
 for id in "$base_id" "$head_id"; do
   [[ "$id" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { [ -z "$id" ] && [ -n "$dry" ]; } || usage
 done
 [ -f "$body" ] || die "no body file $body"
 body="$(cd "$(dirname "$body")" && pwd)/$(basename "$body")"
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../plan/scripts" && pwd)/common.sh"
+. "$here/../../plan/scripts/common.sh"
 
 branch="$(git symbolic-ref -q HEAD)" || die "detached HEAD; switch to the PR branch"
 branch="${branch#refs/heads/}" # full ref names here and for the base: a tag wins over a short name
@@ -88,6 +101,11 @@ label="type:$kind"
 # issue_of reads a file, so the commit's proposals are written out under their own paths.
 snap="$(mktemp -d)"
 trap 'rm -rf "$snap"' EXIT
+source="$body" # what gh reads
+if [ -n "$run" ]; then
+  cp -- "$body" "$snap/body" || die "cannot read $body"
+  body="$snap/body" source=- # checked here and compared with the grant below
+fi
 while IFS= read -r proposal; do
   [ -n "$proposal" ] || continue
   mkdir -p "$snap/${proposal%/*}"
@@ -143,7 +161,9 @@ if [ "$repo" != "$target" ]; then
   [ "$host/$parent" = "$target" ] || die "origin pushes to $repo, which is not $target or a fork of it"
   [ "$org" = false ] || die "origin pushes to $repo, an organization's fork, which gh pr create --head cannot name"
   head="${repo#*/}" head="${head%/*}:$branch"
+  [ -z "$run" ] || die "origin pushes to the fork $repo; autopilot publishes only in $target itself"
 fi
+[ -z "$run" ] || export GH_REPO="$target" # keep all subsequent calls on this repository
 # Also when origin pushes to the PR's repository: it can fetch from another one.
 live="$(gh api "repos/${target#*/}/git/ref/heads/$base" --hostname "$host" --jq .object.sha)" || die "cannot read $base from $target"
 [ "$live" = "$base_now" ] || die "$base is $live in $target, not the approved $base_now fetched from origin; sync origin if it is a fork, verify and ask again"
@@ -159,27 +179,49 @@ if [ -n "$draft" ] && [ -n "$n" ] && [ "$is_draft" != true ]; then
   die "cannot confirm PR #$n is a draft; refusing to update it"
 fi
 
-ensure_label "$kind"
+# Every write is worked out before the first one runs.
 # History is rewritten before a PR opens (fixup, autosquash), so every push is a lease push.
-{ write git push -q --force-with-lease origin "$head_now:refs/heads/$branch" 2>&1 >&3 | redact; } 3>&1
-# push -u sets no upstream when the source is a commit ID.
-if [ -z "$dry" ]; then
-  git config "branch.$branch.remote" origin
-  git config "branch.$branch.merge" "refs/heads/$branch"
+push=(git push -q --force-with-lease origin "$head_now:refs/heads/$branch")
+if [ -n "$run" ]; then
+  # A bare lease trusts the tracking ref, which any fetch moves. Autopilot records its own pushes.
+  # ls-remote also lists longer refs that end in this one.
+  tip="$({ git ls-remote origin "refs/heads/$branch" 2>&1 >&3 | redact; } 3>&1 |
+    awk -v ref="refs/heads/$branch" '$2 == ref {print $1}')" || die "cannot read $branch from origin"
+  push=(git push -q --no-follow-tags --recurse-submodules=no "--force-with-lease=refs/heads/$branch:$tip" origin "$head_now:refs/heads/$branch")
 fi
 if [ -n "$n" ]; then
   stale=()
   while IFS= read -r l; do
     [ -z "$l" ] || [ "$l" = "$label" ] || stale+=(--remove-label "$l")
   done < <(gh pr view "$n" --json labels --jq '.labels[].name | select(startswith("type:"))')
-  write gh pr edit "$n" --base "$base" --title "$title" --body-file "$body" --add-label "$label" ${stale[@]+"${stale[@]}"} --add-assignee @me
-  [ -n "$dry" ] || gh pr view "$n" --json url --jq .url
+  pull=(gh pr edit "$n" --base "$base" --title "$title" --body-file "$source" --add-label "$label" ${stale[@]+"${stale[@]}"} --add-assignee @me)
 else
   # --head keeps gh from pushing the current branch itself.
-  create=(gh pr create --base "$base" --head "$head" --title "$title" --body-file "$body" --label "$label" --assignee @me)
-  [ -z "$draft" ] || create+=(--draft)
-  if [ -n "$dry" ]; then write "${create[@]}"; exit; fi
+  pull=(gh pr create --base "$base" --head "$head" --title "$title" --body-file "$source" --label "$label" --assignee @me)
+  [ -z "$draft" ] || pull+=(--draft)
+fi
+
+if [ -n "$run" ] && [ -z "$dry" ]; then
+  # A missing label shows up as one more write, which no grant holds, so it is never created here.
+  text="$({ dry=1 ensure_label "$kind"; dry=1 write "${push[@]}"; dry=1 write "${pull[@]}"; } | autopilot use "$run" publish)" || refused
+  cmp -s -- "$body" - <<<"$text" || die "the body changed after it was granted"
+else ensure_label "$kind"; fi
+{ write "${push[@]}" 2>&1 >&3 | redact; } 3>&1
+# push -u sets no upstream when the source is a commit ID.
+if [ -z "$dry" ]; then
+  git config "branch.$branch.remote" origin
+  git config "branch.$branch.merge" "refs/heads/$branch"
+fi
+if [ -n "$run" ] && [ -z "$dry" ]; then
+  # The push took time: the run, its grant and the draft must still be what they were.
+  text="$(dry=1 write "${pull[@]}" | autopilot use "$run" publish)" || refused
+  exec <<<"$text"
+fi
+if [ -n "$n" ] || [ -n "$dry" ]; then
+  write "${pull[@]}"
+  [ -n "$dry" ] || gh pr view "$n" --json url --jq .url
+else
   # The URL is the one create prints: gh pr view would read a numeric branch name as a PR number.
-  out="$("${create[@]}")"
+  out="$("${pull[@]}")"
   rg '^https://\S+$' <<<"$out" | tail -n 1 || die "gh pr create succeeded but printed no PR URL"
 fi
