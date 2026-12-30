@@ -14,8 +14,8 @@ Script cases use temporary `XDG_CONFIG_HOME` and `XDG_STATE_HOME`, a throwaway r
 - [x] 1.9 Test and enforce "Plan grant survives only unchanged scope" and "Ambiguous issue creation pauses recovery" in the run helper, its skill and offline tests (E2, E9). Check repository and policy on recovery and before continuing.
 
 ## 2. Draft pull request option (PR 2, ~65 lines)
-- [ ] 2.1 Failing cases in `skills/pr-ready/scripts/open-pr.test.sh` prove "New pull request opened as a draft" and "Draft update refused once marked ready".
-- [ ] 2.2 `--draft` in `skills/pr-ready/scripts/open-pr.sh`: adds the flag to `gh pr create`, reads `isDraft` in the existing lookup and refuses before the push when it is false; its rows in `skills/pr-ready/scripts/AGENTS.md` and `README.md` (E4, E5, E6); verify: 2.1 passes.
+- [x] 2.1 Failing cases in `skills/pr-ready/scripts/open-pr.test.sh` prove "New pull request opened as a draft" and "Draft update refused once marked ready".
+- [x] 2.2 `--draft` in `skills/pr-ready/scripts/open-pr.sh`: adds the flag to `gh pr create`, reads `isDraft` in the existing lookup and refuses before the push when it is false; its rows in `skills/pr-ready/scripts/AGENTS.md` and `README.md` (E4, E5, E6); verify: 2.1 passes.
 
 ## 3. Verified draft publication (PR 2, ~250 lines)
 - [ ] 3.1 Failing cases in `skills/autopilot/scripts/run.test.sh` prove "Requested outputs recorded at the start", "Request the policy cannot deliver refused at the start" (draft without the `publish` grant), "Verified revision published as a draft" (grant for the recorded pair), "Unverified revision refused" (other base, other head, no review mark), "Write outside the run's branch and draft refused" (another branch, another pull request number, `gh label create`, `gh repo edit`), "Draft body states what is pending" (text of `body`; a body file without it or with a `Closes` line refused) and "Missing, stale or failed output blocks success" (no draft recorded, head moved since); in `policy.test.sh`, "Publish grant without the user's notice refused".
