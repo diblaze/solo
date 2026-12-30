@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # The record of one unattended run. Every command works only from the run's own work tree and branch.
-#   start <base>             records a run for the request on stdin; needs a fresh branch and a clean tree
+#   start <base> [--output draft]
+#                            records a run for the request on stdin; needs a fresh branch and a clean tree
 #   allow <run> plan <slug>  validates the plan, creates or reuses its issue and records approval
+#   allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f>
+#                            grants the writes in open-pr.sh's saved dry run once, when they are exactly the push
+#                            of the verified head and this run's own draft with the text from body
+#   use <run> publish        for open-pr.sh --autopilot, right before each write: checks everything again, spends
+#                            that grant on the first of the writes still to come on stdin and prints the granted text
 #   check <run> [<slug>]     checks a live run and, for execution, its plan without spending an attempt
 #   spend <run> dispatch     counts one agent dispatch, before it starts
 #   pause <run> <reason>     stops the run for the user
 #   resume <run>             on the user's request: new deadline, current policy, counters kept
 #   status [<run>]           prints the state line, then what a new session needs; changes nothing
-#   finish <run>             ends the run on clean local commits
+#   verify <run> -- <check…> runs the check at every commit on origin's base and records the base and head
+#   mark <run> review independent
+#                            records the settled review of the verified head; any other result pauses
+#   mark <run> pr <url>      records the draft, after reading it and its text back from GitHub
+#   body <run>               prints the draft's text
+#   finish <run>             ends the run on verified, reviewed commits and, when asked for, their live draft
 # Exit 0 is the only yes. 3: refused and paused. 1: refused or failed. 2: bad arguments.
 # State lives in ${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot/<run>/, for this account only.
 set -euo pipefail
@@ -18,12 +29,13 @@ plan="$(cd "$here/../../plan/scripts" && pwd)"
 root="$PWD" # common.sh moved here
 . "$here/policy.sh"
 command -v flock >/dev/null 2>&1 || die "flock is required"
+mask="$(umask)"
 umask 077
 runs="${XDG_STATE_HOME:-$HOME/.local/state}/solo/autopilot"
 branch="$(git symbolic-ref -q HEAD)" || branch=""
 branch="${branch#refs/heads/}"
 usage() {
-  echo "usage: ${0##*/} start <base> | allow <run> plan <slug> | check <run> [<slug>] | spend <run> dispatch | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
+  echo "usage: ${0##*/} start <base> [--output draft] | allow <run> plan <slug> | allow <run> publish --base-id <id> --head-id <id> --body-file <f> --writes <f> | use <run> publish | check <run> [<slug>] | spend <run> dispatch | verify <run> -- <check…> | mark <run> review <result> | mark <run> pr <url> | body <run> | pause <run> <reason> | resume <run> | status [<run>] | finish <run>" >&2
   exit 2
 }
 
@@ -95,7 +107,7 @@ active() {
 }
 
 start() {
-  local base="$1" request data content repo allowed revision remote value name live="" dir
+  local base="$1" output="${2:-}" request data content repo allowed revision remote value name live="" dir
   request="$(cat)"
   [[ $request == *[![:space:]]* ]] || die "no request on stdin"
   vacant
@@ -104,6 +116,11 @@ start() {
   repo="$(repository)"
   allowed="$(entry "$repo" "$data")"
   [[ "$(jq -r .base <<<"$allowed")" == "$base" ]] || die "$base is not the policy's base for $repo"
+  for name in plan ${output:+publish}; do
+    jq -e --arg step "$name" 'any(.grants[]; . == $step)' <<<"$allowed" >/dev/null ||
+      die "the policy does not grant $name, which ${output:+the output $output of }a run needs"
+  done
+  [[ -z $output ]] || direct "$repo"
   [[ -n $branch ]] || die "detached HEAD; a run needs its own branch"
   [[ $branch != "$base" && $branch != main && $branch != master ]] || die "on the base branch $branch; a run needs its own branch"
   clean || die "changed or untracked files; a run needs a clean work tree"
@@ -124,9 +141,10 @@ start() {
   vacant
   dir="$(mktemp -d "$runs/run-XXXXXXXX")"
   jq -Rs --arg run "${dir##*/}" --arg repository "$repo" --arg worktree "$root" --arg branch "$branch" \
-    --arg base "$base" --arg revision "$revision" --arg policy "$content" --argjson allowed "$allowed" \
-    --argjson now "$(date +%s)" '
+    --arg base "$base" --arg revision "$revision" --arg policy "$content" --arg output "$output" \
+    --argjson allowed "$allowed" --argjson now "$(date +%s)" '
       {$run, $repository, $worktree, $branch, $base, $revision, request: rtrimstr("\n"), $policy,
+       outputs: [$output | select(. != "")], notice: $allowed.draft_notice,
        grants: $allowed.grants, limits: $allowed.limits, used: {}, started: $now,
        deadline: ($now + $allowed.limits.minutes * 60), state: "running", step: "start"}' \
     <<<"$request" >"$dir/new" && mv -- "$dir/new" "$dir/state.json" ||
@@ -195,11 +213,19 @@ check() {
   line
 }
 
+# granted <step>: the policy names the step and its attempts are not used up.
+granted() {
+  is --arg step "$1" 'any(.grants[]; . == $step)' || halt "the policy does not grant the step $1"
+  is --arg step "$1" '(.used[$step] // 0) < .limits.attempts' ||
+    halt "the step $1 reached its limit of $(get .limits.attempts) attempts"
+}
+
 allow() {
   local step="$2" slug="${3:-}" why scope prop status issue repo recorded current
   [[ $step =~ ^[a-z]+(-[a-z]+)*$ ]] || usage
   active "$1" "$step"
-  is --arg step "$step" 'any(.grants[]; . == $step)' || halt "the policy does not grant the step $step"
+  granted "$step"
+  [[ $step == plan ]] || usage
   slug_ok "$slug"
   is --arg slug "$slug" '(.slug // $slug) == $slug' || halt "the $step grant belongs to $(get .slug), not to $slug"
   scope="$(plan_digest "$slug")" || halt "cannot read plan $slug"
@@ -209,8 +235,6 @@ allow() {
   issue="$(issue_of "$prop")" || halt "invalid plan issue"
   why="$(plan_problem "$slug" 9>&-)" || halt "cannot validate plan $slug"
   [[ -z $why ]] || halt "$why"
-  is --arg step "$step" '(.used[$step] // 0) < .limits.attempts' ||
-    halt "the step $step reached its limit of $(get .limits.attempts) attempts"
   repo="$(get .repository)"
   [[ -z $issue || ${issue%#*} == "$repo" ]] || halt "plan issue must belong to $repo"
   is --arg issue "$issue" '.slug == null or ($issue != "" and (.issue // $issue) == $issue)' ||
@@ -237,6 +261,198 @@ spend() {
   is '(.used.dispatch // 0) < .limits.dispatches' || halt "the budget of $(get .limits.dispatches) agent dispatches is spent"
   put '.used.dispatch += 1'
   line
+}
+
+# ready <run>: an active run on the plan it was approved for.
+ready() { active "$1"; check_plan "$(get .slug)"; }
+live_base() {
+  local ref="refs/remotes/origin/$1"
+  git fetch -q origin "+refs/heads/$1:$ref" 9>&- 2>/dev/null && git rev-parse "$ref"
+}
+
+# Everything known about a revision sits in .verified, so one that moved takes its review, grant and draft along.
+verify() {
+  local base head passed=""
+  ready "$1"
+  put 'del(.verified) | .step = "verify"'
+  clean || halt "changed or untracked files; verify needs a clean work tree"
+  base="$(live_base "$(get .base)")" || halt "cannot read $(get .base) from origin"
+  head="$(git rev-parse HEAD)"
+  exec 9>&- # a long check must not hold up other runs or the user's pause
+  if (umask "$mask" && "$plan/verify-commits.sh" "$base" -- "${@:3}"); then passed=1; fi
+  ready "$1"
+  [[ -n $passed && "$(git rev-parse HEAD)" == "$head" ]] || halt "the check did not pass at every commit of $base..$head"
+  put --arg base "$base" --arg head "$head" '.verified = {$base, $head}'
+  line
+}
+
+# proven [review]: origin's base and HEAD are still the verified pair, with its independent review when asked.
+proven() {
+  local base head
+  clean || halt "changed or untracked files; a verified revision needs a clean work tree"
+  base="$(live_base "$(get .base)")" || halt "cannot read $(get .base) from origin"
+  head="$(git rev-parse HEAD)"
+  if ! is --arg base "$base" --arg head "$head" '.verified | .base == $base and .head == $head'; then
+    put 'del(.verified)'
+    halt "head $head on base $base is not verified"
+  fi
+  [[ -z ${1:-} ]] || is '.verified.review == "independent"' || halt "no independent review is recorded for $head"
+}
+
+wants_draft() { is 'any(.outputs[]?; . == "draft")'; }
+# .sent is what the last spent grant wrote: base, head, the head or nothing it replaced, text and labels. It
+# outlives .verified, because an interrupted write can only be told from someone else's by it.
+pr_json() {
+  gh pr view "$1" --repo "github.com/$(get .repository)" \
+    --json url,state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,body 9>&-
+}
+norm='def text: gsub("\r\n?"; "\n") | sub("\\s+\\z"; "");' # GitHub may change line endings
+# live_draft <url>: GitHub shows it as the open draft of this run's own branch at the verified head, text included.
+live_draft() {
+  local repo data
+  repo="$(get .repository)"
+  [[ $1 =~ ^https://github\.com/"$repo"/pull/[1-9][0-9]*$ ]] || halt "$1 is not a pull request of $repo, so not this run's draft"
+  data="$(pr_json "${1##*/}")" || halt "cannot read the draft $1"
+  is --arg url "$1" --argjson pr "$data" "$norm"'
+    ($pr | [.url, .state, .isDraft, .isCrossRepository, .headRefName, .headRefOid, .baseRefName, (.body | text)])
+    == [$url, "OPEN", true, false, .branch, .verified.head, .base, (.sent.text | text)]' ||
+    halt "$1 is not the open draft of $branch at the verified head with the text this run sent"
+}
+# origin_tip: the commit origin's branch holds, or nothing. ls-remote also lists longer refs that end in its name.
+origin_tip() {
+  git ls-remote origin "refs/heads/$branch" 2>/dev/null 9>&- | awk -v ref="refs/heads/$branch" '$2 == ref {print $1}'
+}
+# pulls: every pull request of origin's branch, in any state, as one JSON list; a fork's branch of that name is
+# another one. Without the head, which GitHub updates some time after a push: origin_tip reads that.
+pulls() {
+  local list n
+  list="$(gh pr list --repo "github.com/$(get .repository)" --head "$branch" --state all --limit 1000 \
+    --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number' 9>&-)" || return
+  for n in $list; do pr_json "$n" || return; done | jq -cs 'map(del(.headRefOid))'
+}
+# adopt <pulls>: a create cut off before its mark left a pull request with exactly the text this run sent. Record
+# it, in any state, so the next grant can only edit it. Without that text any other one can be it, edited since.
+adopt() {
+  local url
+  is '.pr == null and .sent != null' && [[ $1 != '[]' ]] || return 0
+  url="$(get --argjson pulls "$1" "$norm"'(.sent.text | text) as $sent |
+    [$pulls[] | select((.body | text) == $sent) | .url] | if length == 1 then .[0] else empty end')"
+  [[ -n $url ]] || halt "the history of $branch is ambiguous: no single pull request there holds the text this run sent"
+  put --arg url "$url" '.pr = $url'
+}
+
+mark() {
+  ready "$1"
+  if [[ $2 == review ]]; then
+    put 'del(.verified.review, .verified.grant) | .step = "review"'
+    [[ $3 == independent ]] || halt "the review is not settled as independent: $3"
+    proven
+    put '.verified.review = "independent"'
+  else
+    proven review
+    is '.sent != null and .sent.base == .verified.base and .sent.head == .verified.head' ||
+      halt "no publish grant was used for a draft of this revision"
+    is --arg url "$3" '(.pr // $url) == $url' || halt "this run's draft is $(get .pr), not $3"
+    live_draft "$3"
+    put --arg url "$3" '.pr = $url | .sent.from = .sent.head | .verified.draft = true | .step = "draft"'
+  fi
+  line
+}
+
+draft_text() {
+  get '"This draft comes from an unattended autopilot run. No person has reviewed, tested or approved it.", "", .notice, "",
+    "- Change: `openspec/changes/\(.slug)/`",
+    "- Verified revision: `\(.verified.head)`, checked at every commit on `\(.verified.base)`",
+    "- Review: \(.verified.review), by an agent",
+    "- Requested output: this draft pull request, at the verified revision",
+    "- Pending for a person: review of this draft, the open `[user]` tasks in `tasks.md` with any appearance approval, completing the change and folding its specs, the ready mark and the merge",
+    "", "Refs \(.issue)"'
+}
+body() { ready "$1"; proven review; draft_text; }
+
+# enclosed <file>: a regular file outside every repository, in a folder only this account can enter.
+enclosed() {
+  local folder="${1%/*}" open
+  private "$folder"
+  open="$(find "$folder" -prune \( -perm -010 -o -perm -001 \))" || die "cannot inspect permissions on $folder"
+  [[ -z $open ]] || die "other accounts can enter $folder"
+  [[ -f $1 && ! -L $1 ]] || die "$1 is missing or not a regular file"
+}
+
+# same <expected> <found>: both lists of writes are equal, else pause naming the first write that differs.
+same() {
+  [[ $2 == "$1" ]] ||
+    halt "a pending write is not the push of this head or its own draft: $(rg -avxFm1 -f <(printf '%s\n' "$1") - <<<"$2" || echo "one is missing or repeated")"
+}
+
+# publish <run> <base-id> <head-id> <body-file> <writes>: the title, label and commands are worked out here, so
+# the saved dry run is compared with them and never parsed.
+publish() {
+  local file why from data old stale subjects kind label title pr target draft pending
+  ready "$1"
+  put 'del(.verified.grant)'
+  granted publish
+  wants_draft || halt "the request did not ask for a draft"
+  proven review
+  is --arg base "$2" --arg head "$3" '.verified | .base == $base and .head == $head' ||
+    halt "base $2 and head $3 are not the verified pair"
+  for file in "$4" "$5"; do why="$(enclosed "$file" 2>&1)" || halt "$why"; done
+  draft_text | cmp -s -- "$4" - || halt "the body in $4 is not the text this run prints for its draft"
+  why="$(direct "$(get .repository)" 2>&1)" || halt "$why"
+  from="$(origin_tip)" || halt "cannot read $branch from origin"
+  # An interrupted push leaves either head there. Any other commit, or none after the first push, is not this run's.
+  is --arg from "$from" 'any(if .sent then .sent.from, .sent.head else "" end; . == $from)' ||
+    halt "$branch on origin is at ${from:-no commit}, which this run did not leave there"
+  data="$(pulls)" || halt "cannot read the pull requests of $branch"
+  adopt "$data"
+  is --argjson pulls "$data" '.base as $base | [.pr // empty | [., true, $base]] ==
+    [$pulls[] | select(.state == "OPEN") | [.url, .isDraft, .baseRefName]]' ||
+    halt "the open pull requests of $branch are not exactly this run's own draft"
+  subjects="$(git log --format=%s "$2..$3")"
+  if rg -q '^feat(\([^)]*\))?!?:' <<<"$subjects"; then kind=feat label=type:feat
+  elif rg -q '^fix(\([^)]*\))?!?:' <<<"$subjects"; then kind=fix label=type:bug
+  else kind=chore label=type:chore; fi
+  title="$kind: $(get .slug)" pr="$(get '.pr // empty')" target="$(get .base)"
+  if [[ -n $pr ]]; then
+    draft=(edit "${pr##*/}" --base "$target" --title "$title" --body-file - --add-label "$label")
+    stale="$(gh pr view "${pr##*/}" --repo "github.com/$(get .repository)" --json labels --jq '.labels[].name' 9>&-)" ||
+      halt "cannot read the labels of $pr"
+    # A type label this run did not set stays out, so its removal in the dry run is refused below.
+    while IFS= read -r old; do
+      [[ $old == "$label" ]] || ! is --arg old "$old" 'any(.sent.labels[]?; . == $old)' || draft+=(--remove-label "$old")
+    done <<<"$stale"
+    draft+=(--add-assignee @me)
+  else
+    draft=(create --base "$target" --head "$branch" --title "$title" --body-file - --label "$label" --assignee @me --draft)
+  fi
+  pending="$(dry=1 write git push -q --no-follow-tags --recurse-submodules=no "--force-with-lease=refs/heads/$branch:$from" \
+    origin "$3:refs/heads/$branch"; dry=1 write gh pr "${draft[@]}")"
+  same "$pending" "$(<"$5")"
+  put --arg writes "$pending" --argjson pulls "$data" --arg text "$(draft_text)" --arg from "$from" --arg label "$label" '
+    .used.publish += 1 | .verified.grant = {writes: ($writes / "\n"), $pulls, $text, $from, $label} | .step = "publish"'
+  line
+}
+
+# use <run> publish: the last yes right before each write, the push and then the draft, once per grant. The record
+# is written first, so an interrupted write is always recoverable and never repeated on the old grant.
+use() {
+  local pending why from data
+  pending="$(cat)"
+  ready "$1"
+  proven review
+  is '.verified.grant != null' || halt "no unused publish grant covers this revision"
+  why="$(direct "$(get .repository)" 2>&1)" || halt "$why"
+  same "$(get '.verified.grant.writes[]')" "$pending"
+  from="$(origin_tip)" || halt "cannot read $branch from origin"
+  data="$(pulls)" || halt "cannot read the pull requests of $branch"
+  is --arg from "$from" --argjson pulls "$data" '.verified.grant | .from == $from and .pulls == $pulls' ||
+    halt "$branch on origin or its draft pull request changed after the grant"
+  gate
+  put '.sent = (.verified | {base, head} + (.grant | {from, text})) + {labels: ((.sent.labels // []) + [.verified.grant.label] | unique)}
+    | .verified.grant.from = .verified.head | del(.verified.grant.writes[0], .verified.draft)
+    | if .verified.grant.writes == [] then del(.verified.grant) else . end'
+  line >&2
+  get .sent.text
 }
 
 pause() {
@@ -266,8 +482,8 @@ resume() {
       halt "reconcile the issue for $repo in proposal.md before resuming"
   fi
   put --arg content "$content" --argjson allowed "$allowed" --argjson now "$(date +%s)" '
-    .state = "running" | .reason = null | .policy = $content | .grants = $allowed.grants
-    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60'
+    .state = "running" | .reason = null | .policy = $content | .grants = $allowed.grants | .notice = $allowed.draft_notice
+    | .limits = $allowed.limits | .deadline = $now + $allowed.limits.minutes * 60 | del(.verified.grant)'
   line
 }
 
@@ -282,25 +498,39 @@ status() {
     "repository: \(.repository)", "work tree: \(.worktree)", "branch: \(.branch)",
     "base: \(.base) \(.revision)", "head: \($head)", "plan: \(.slug // "none")",
     "recorded approval: \(if .approval then .slug else "none" end)",
-    "outputs: verified local commits",
-    "left: \(left(.deadline - $now) / 60 | floor) minutes, \(left(.limits.attempts - (.used.plan // 0))) plan attempts, \(left(.limits.dispatches - (.used.dispatch // 0))) agent dispatches",
+    "outputs: \(["verified local commits"] + .outputs | join(", "))",
+    "verified: \(if .verified.head == $head then "\(.verified.base)..\($head)" else "none" end)",
+    "review: \(if .verified.head == $head then .verified.review else null end // "none")",
+    "draft: \(.pr // "none")\(if .pr and (.verified.head != $head or .verified.draft != true) then ", not at this head" else "" end)",
+    "left: \(left(.deadline - $now) / 60 | floor) minutes, \(left(.limits.attempts - (.used.plan // 0))) plan attempts, \(left(.limits.attempts - (.used.publish // 0))) publish attempts, \(left(.limits.dispatches - (.used.dispatch // 0))) agent dispatches",
     (.reason // empty | "reason: \(.)"),
     "request:", (.request | split("\n")[] | "  \(.)")'
 }
 
 finish() {
   local revision
-  active "$1"
-  check_plan "$(get .slug)"
+  ready "$1"
   revision="$(get .revision)"
   [[ "$(git rev-parse HEAD)" != "$revision" ]] || halt "$branch holds no commit on top of $revision"
-  clean || halt "changed or untracked files; finish needs a clean work tree"
+  proven review
+  if wants_draft; then
+    is '.verified.draft == true' || halt "no published draft is recorded for this revision"
+    live_draft "$(get .pr)"
+  fi
   put '.state = "finished"'
   line
+  get '.pr // empty | "draft: \(.)"'
 }
 
 case "$#:${1:-}" in
-  2:start | 2:resume | 2:finish | 1:status | 2:status | 2:check | 3:check | 3:allow | 4:allow | 3:pause) "$@" ;;
+  2:start | 2:resume | 2:body | 2:finish | 1:status | 2:status | 2:check | 3:check | 3:allow | 4:allow | 3:pause) "$@" ;;
+  4:start) [[ $3 == --output && $4 == draft ]] || usage; start "$2" draft ;;
+  11:allow)
+    [[ $3 == publish && $4 == --base-id && $6 == --head-id && $8 == --body-file && ${10} == --writes ]] || usage
+    publish "$2" "$5" "$7" "$9" "${11}" ;;
+  4:mark) [[ $3 == review || $3 == pr ]] || usage; "$@" ;;
+  *:verify) [[ $# -gt 3 && $3 == -- ]] || usage; "$@" ;;
   3:spend) [[ $3 == dispatch ]] || usage; spend "$2" ;;
+  3:use) [[ $3 == publish ]] || usage; use "$2" ;;
   *) usage ;;
 esac

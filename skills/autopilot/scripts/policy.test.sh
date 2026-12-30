@@ -71,6 +71,12 @@ for invalid in '.["example/project"].extra=1' '.["example/project"].grants=["mer
   policy | jq "$invalid" >"$file"
   refuse "$invalid" 'policy|invalid|repository|grant|project'
 done
+policy | jq '.["example/project"].grants += ["publish"]' >"$file"
+refuse publish 'draft_notice'
+policy | jq '.["example/project"] += {grants:["plan","publish"],draft_notice:"  "}' >"$file"
+refuse blank 'draft_notice'
+policy | jq '.["example/project"] += {grants:["plan","publish"],draft_notice:"Closes #1"}' >"$file"
+refuse closing 'close|draft_notice'
 policy >"$file"
 mkdir solo
 cp "$file" solo/
